@@ -428,7 +428,7 @@ function local(b){
     else { if (!pn) throw new Error("Poné un PIN para el usuario"); D.users.push({id:Math.max(0, ...D.users.map(x => x.id)) + 1, nombre, pin:pn, rol:"cajero", activo:true}); }
     dsave(); return snap(); }
   if (a === "shift_open") { D.turnos = D.turnos || []; D.movs = D.movs || []; const ab = dTurno();
-    let quien = DYO; if (DYO.rol === "dueno" && b.para && b.para !== "dueno") { const u = (D.users || []).find(x => String(x.id) === String(b.para) && x.activo); if (!u) throw new Error("Ese usuario no existe o está desactivado"); quien = {id:String(u.id), nombre:u.nombre, rol:"cajero"}; }
+    const quien = DYO; // el turno es de quien abre la caja
     if (ab) { if (String(ab.usuario) === String(quien.id)) return snap(); throw new Error("Hay un turno abierto de " + ab.nombre + ". Primero tiene que cerrarlo."); }
     const ci = b.fondo === "" || b.fondo == null ? dQuedo() : Math.max(0, r2(+b.fondo || 0)), ri = DYO.rol === "dueno" ? Math.max(0, r2(+b.retiro || 0)) : 0;
     if (ri > ci) throw new Error("No te podés llevar más de lo que hay en la caja");
@@ -970,12 +970,10 @@ document.addEventListener("click", e => { const t = e.target; if (t.tagName === 
 /* ============ APERTURA DE TURNO: cuenta la caja, retiro de la dueña y para quién se abre ============ */
 function openBox(){
   const ult = TS.filter(t => t.estado === "Cerrado").sort((a, b) => String(b.fin).localeCompare(String(a.fin)))[0], q = ult ? ult.queda : QUEDO;
-  let txt = 'Contá el efectivo que hay en la caja al empezar.';
+  let txt = QUEDO ? 'Al cerrar el turno anterior quedaron <b>' + usd(QUEDO) + '</b> en la caja. Contalos y confirmá.' : 'Contá el efectivo que hay en la caja al empezar.';
   if (ult) { const pp = ult.por_pago || {}, dg = Object.entries(pp).filter(([k]) => !/efectivo/i.test(k));
     txt = '<b>' + esc(ult.nombre) + '</b> cerró a las ' + hhmm(ult.fin) + ': vendió <b>' + usd(ult.ventas) + '</b> → efectivo ' + usd(ult.cobros_efectivo) + dg.map(([k, v]) => ' · ' + esc(k) + ' ' + usd(v)).join("") + '.<br>En la caja quedaron <b>' + usd(q) + '</b>' + (ult.retiro ? ' (contó ' + usd(ult.efectivo_contado) + ' y se retiraron ' + usd(ult.retiro) + ')' : ' (inicial ' + usd(ult.fondo) + ' + efectivo ' + usd(ult.cobros_efectivo) + (ult.gastos_efectivo ? ' − gastos ' + usd(ult.gastos_efectivo) : '') + ')') + '.'; }
-  const cand = US.filter(u => u.activo), h = new Date().getHours(), sug = cand.find(u => /mañana/i.test(u.nombre) && h < 14) || cand.find(u => /tarde/i.test(u.nombre) && h >= 14 && h < 22) || cand.find(u => /noche/i.test(u.nombre) && (h >= 22 || h < 6)) || cand[0];
   return '<div class="box opn"><h3>☀️ Abrir caja</h3><p class="small" style="margin-top:0">' + txt + '</p><div class="f t">' +
-    (esDueno() ? '<label class="small">Turno de<select id="tpara">' + cand.map(u => '<option value="' + u.id + '"' + (sug && sug.id === u.id ? " selected" : "") + '>' + esc(u.nombre) + '</option>').join("") + '<option value="dueno">Yo (dueña)</option></select></label>' : '') +
     '<label class="small">Efectivo que hay en la caja (contalo)<input id="tf" type="number" inputmode="numeric" step="1" value="' + (q || "") + '"></label><p class="small" id="tfw" style="margin:0"></p>' +
     (esDueno() ? '<label class="small">Te llevás (retiro)<input id="tfr" type="number" inputmode="numeric" step="1" min="0" placeholder="0"></label>' : '') +
     '<div class="ln cs big"><div>Arranca el turno con</div><b id="tfq">' + usd(q || 0) + '</b></div><button class="btn" data-a="tOpen">Abrir turno</button></div></div>';
@@ -1095,8 +1093,8 @@ Object.assign(A, {
   vCobrar: async el => { if (!VC.length) return; const t = vTot(); if (/efectivo/i.test(VP) && VREC !== "" && parseFloat(VREC) < t) { toast("Falta plata: paga con menos que el total"); return; }
     el.disabled = true; const j = await run("sale", {items:VC.map(l => ({id:l.id, q:l.q})), pago:VP});
     if (j) { const vu = /efectivo/i.test(VP) && VREC !== "" ? r2(parseFloat(VREC) - t) : null; VC = []; VREC = ""; VQ = ""; vVen(); toast("Venta cobrada · " + usd(t) + (vu ? " · Vuelto " + usd(vu) : "")); } else el.disabled = false; },
-  tOpen: async () => { const v = $("tf").value.trim(), rr = Math.max(0, parseFloat(($("tfr") || {}).value) || 0), para = $("tpara") ? $("tpara").value : ""; if (v !== "" && rr > parseFloat(v)) { toast("No te podés llevar más de lo que hay"); return; }
-    if (await run("shift_open", {fondo:v === "" ? "" : Math.max(0, parseFloat(v) || 0), retiro:rr, para}, "Turno abierto" + (rr ? " · retiro de " + usd(rr) + " registrado" : ""))) { tab = esDueno() && para !== "dueno" ? "tur" : "ven"; panel(); } },
+  tOpen: async () => { const v = $("tf").value.trim(), rr = Math.max(0, parseFloat(($("tfr") || {}).value) || 0); if (v !== "" && rr > parseFloat(v)) { toast("No te podés llevar más de lo que hay"); return; }
+    if (await run("shift_open", {fondo:v === "" ? "" : Math.max(0, parseFloat(v) || 0), retiro:rr}, "Turno abierto" + (rr ? " · retiro de " + usd(rr) + " registrado" : ""))) { tab = "ven"; panel(); } },
   cRetE: async () => { const m = parseFloat($("rem").value); if (!(m > 0)) { toast("Escribí el monto"); return; } if (await run("cash_move", {mov:{tipo:"retiro_efectivo", monto:m, nota:"Retiro de la dueña"}}, "Retiro registrado")) vCajaT(); },
   cRetD: async () => { const m = parseFloat($("rdv").value); if (!(m > 0)) { toast("Escribí el monto"); return; } if (await run("cash_move", {mov:{tipo:"retiro_digital", medio:$("rdm").value, monto:m}}, "Retiro registrado")) vCajaT(); },
   tExp: async () => { const m = parseFloat($("tgm").value); if (!(m > 0)) { toast("Escribí el monto"); return; } if (await run("shift_expense", {gasto:{monto:m, descripcion:$("tgd").value || "Salida de caja", categoria:"Mercadería"}}, "Salida registrada")) (tab === "cja" ? vCajaT : vTur)(); },

@@ -404,12 +404,7 @@ const ADMIN = {
   /* ---------- Turnos de caja ---------- */
   shift_open: function (r) {
     const yo = r._yo, ab = turnoAbierto_();
-    let quien = yo;
-    if (yo.rol === "dueno" && r.para && r.para !== "dueno") {
-      const u = leer_("Usuarios").filter(function (x) { return String(x.id) === String(r.para) && x.activo !== "NO"; })[0];
-      if (!u) throw new Error("Ese usuario no existe o está desactivado");
-      quien = {id: String(u.id), nombre: u.nombre, rol: "cajero"};
-    }
+    const quien = yo; // el turno es de quien abre la caja
     const contadoIni = r.fondo === "" || r.fondo == null ? quedoEnCaja_() : Math.max(0, R2(r.fondo));
     const retiroIni = yo.rol === "dueno" ? Math.max(0, R2(r.retiro)) : 0;
     if (retiroIni > contadoIni) throw new Error("No te podés llevar más de lo que hay en la caja");
