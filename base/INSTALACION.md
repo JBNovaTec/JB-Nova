@@ -98,3 +98,4 @@ Cómo funciona:
 - País, módulos (tienda, mayorista, crédito, sabores, turnos) y aviso de pedidos NO los ve la dueña: los configuramos nosotros en la hoja Configuración según el plan.
 - La dueña ve todo: ventas por turno, arqueos, correcciones (cambios de medio de pago, anulaciones) y cambios de precio.
 - Instalaciones existentes: correr `actualizarKiosco` (columnas arqueo_ini y permisos en Usuarios).
+- Pagos y gastos: siempre se elige con qué se pagó. En efectivo se descuenta de la caja; por Mercado Pago u otro medio digital se descuenta del saldo de ese medio (desde el primer turno registrado).

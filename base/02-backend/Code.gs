@@ -462,7 +462,7 @@ const ADMIN = {
     if (yo.rol !== "dueno" && String(t.usuario) !== String(yo.id)) throw new Error("El turno abierto es de " + t.nombre);
     const g = r.gasto || {}, monto = Math.round(Number(g.monto) * 100) / 100;
     if (!(monto > 0)) throw new Error("Escribí el monto");
-    agregar_("Gastos", {id: Date.now(), fecha: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd"), categoria: txt_(g.categoria, 40) || "Otros", descripcion: txt_(g.descripcion, 160) || "Salida de caja", monto: monto, pago: "Efectivo", usuario: yo.nombre, turno: t.id, proveedor: txt_(g.proveedor, 60)});
+    agregar_("Gastos", {id: Date.now(), fecha: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd"), categoria: txt_(g.categoria, 40) || "Otros", descripcion: txt_(g.descripcion, 160) || "Salida de caja", monto: monto, pago: medioGasto_(g.pago), usuario: yo.nombre, turno: t.id, proveedor: txt_(g.proveedor, 60)});
     return estado_(yo);
   },
   shift_close: function (r) {
@@ -555,10 +555,15 @@ function quedoEnCaja_() {
   return L.length ? Number(L[0].queda !== "" && L[0].queda != null ? L[0].queda : L[0].efectivo_contado) || 0 : 0;
 }
 // Saldo acumulado por medio de pago que no es efectivo (Mercado Pago, transferencia...) menos lo que retiró la dueña
+function fechaTxt_(v) { return v instanceof Date ? Utilities.formatDate(v, Session.getScriptTimeZone(), "yyyy-MM-dd") : String(v || "").slice(0, 10); }
+function esEfectivo_(p) { return !p || /efectivo/i.test(p); }
+function medioGasto_(p) { p = txt_(p, 40); return !p || esEfectivo_(p) ? "Efectivo" : p; }
 function saldosDigitales_() {
   const s = {};
   leer_("Pedidos").forEach(function (o) { if ((o.estado === "Pagado" || o.estado === "Entregado") && o.pago && !/efectivo/i.test(o.pago) && o.turno) s[o.pago] = R2((s[o.pago] || 0) + Number(o.total)); });
   movs_().forEach(function (m) { if (m.tipo === "retiro_digital") s[m.medio] = R2((s[m.medio] || 0) - m.monto); });
+  const desde = leer_("Turnos").reduce(function (m, t) { const i = fechaTxt_(t.inicio); return !m || i < m ? i : m; }, "");
+  leer_("Gastos").forEach(function (g) { if (desde && fechaTxt_(g.fecha) >= desde && !esEfectivo_(g.pago) && !/^otro/i.test(g.pago)) s[g.pago] = R2((s[g.pago] || 0) - Number(g.monto)); });
   return s;
 }
 
@@ -589,7 +594,7 @@ function calcTurno_(t) {
   const porPago = {};
   ventas.forEach(function (o) { porPago[o.pago] = Math.round(((porPago[o.pago] || 0) + Number(o.total)) * 100) / 100; });
   const cash = ventas.filter(function (o) { return /efectivo/i.test(o.pago); }).reduce(function (a, o) { return a + Number(o.total); }, 0);
-  const gef = leer_("Gastos").filter(function (g) { return g.turno === t.id; }).reduce(function (a, g) { return a + Number(g.monto); }, 0);
+  const gef = leer_("Gastos").filter(function (g) { return g.turno === t.id && esEfectivo_(g.pago); }).reduce(function (a, g) { return a + Number(g.monto); }, 0);
   const tot = ventas.reduce(function (a, o) { return a + Number(o.total); }, 0);
   const ret = movs_().filter(function (m) { return m.tipo === "retiro_efectivo" && m.turno === t.id; }).reduce(function (a, m) { return a + m.monto; }, 0);
   return {ventas: R2(tot), cash: R2(cash), gef: R2(gef), ret: R2(ret), esperado: R2(Number(t.fondo) + cash - gef - ret), porPago: porPago, cantidad: ventas.length};

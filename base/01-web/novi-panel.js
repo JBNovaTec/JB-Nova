@@ -27,7 +27,7 @@
   function calcTurno(d, t) {
     var vs = d.orders.filter(function (o) { return o.turno === t.id && vale(o); });
     var cash = r2(vs.filter(function (o) { return /efectivo/i.test(o.pago); }).reduce(function (a, o) { return a + o.total; }, 0));
-    var gef = r2(d.expenses.filter(function (g) { return g.turno === t.id; }).reduce(function (a, g) { return a + g.monto; }, 0));
+    var gef = r2(d.expenses.filter(function (g) { return g.turno === t.id && /efectivo/i.test(g.pago || "Efectivo"); }).reduce(function (a, g) { return a + g.monto; }, 0));
     var ret = r2((d.movs || []).filter(function (x) { return x.tipo === "retiro_efectivo" && x.turno === t.id; }).reduce(function (a, x) { return a + x.monto; }, 0));
     return { vs: vs, ventas: r2(vs.reduce(function (a, o) { return a + o.total; }, 0)), cash: cash, esp: r2(t.fondo + cash - gef - ret), pm: porPago(vs) };
   }
@@ -114,6 +114,8 @@
       var s = {};
       d.orders.forEach(function (o) { if (vale(o) && o.turno && o.pago && !/efectivo/i.test(o.pago)) s[o.pago] = r2((s[o.pago] || 0) + o.total); });
       (d.movs || []).forEach(function (x) { if (x.tipo === "retiro_digital") s[x.medio] = r2((s[x.medio] || 0) - x.monto); });
+      var desde = (d.turnos || []).reduce(function (m, t) { var i = String(t.inicio).slice(0, 10); return !m || i < m ? i : m; }, "");
+      (d.expenses || []).forEach(function (g) { if (desde && String(g.fecha) >= desde && g.pago && !/efectivo/i.test(g.pago) && !/^otro/i.test(g.pago)) s[g.pago] = r2((s[g.pago] || 0) - g.monto); });
       var ks = Object.keys(s);
       var u = (d.turnos || []).filter(function (t) { return t.estado === "Cerrado"; }).sort(function (a, b) { return String(b.fin).localeCompare(String(a.fin)); })[0];
       return "💙 <b>Plata en cuentas</b> (se acumula hasta que retirás)\n" + (ks.length ? ks.map(function (k) { return "• " + esc(k) + ": <b>" + m(s[k]) + "</b>"; }).join("\n") : "Todavía no hay cobros por Mercado Pago.") +
