@@ -89,3 +89,11 @@ Cómo funciona:
 - Agenda de proveedores (qué trae, WhatsApp, días que viene, notas); cada gasto puede asignarse a un proveedor.
 - Apertura de caja: la dueña cuenta, registra lo que se lleva y elige para quién abre el turno.
 - Instalaciones existentes: volver a ejecutar `actualizarKiosco` (hoja Proveedores y columnas nuevas).
+
+## Permisos y correcciones (kiosco)
+
+- Al abrir caja se ve el arqueo (billete por billete) que dejó el turno anterior y se cuenta para validarlo.
+- Cajeros: venden, cambian el medio de pago de sus ventas (queda registrado), registran pagos a proveedores y cierran caja. No retiran plata.
+- Ajustes → Usuarios de caja → "Qué pueden hacer los cajeros": anular ventas, cambiar precios, cargar stock.
+- La dueña ve todo: ventas por turno, arqueos, correcciones (cambios de medio de pago, anulaciones) y cambios de precio.
+- Instalaciones existentes: correr `actualizarKiosco` (columna arqueo_ini).

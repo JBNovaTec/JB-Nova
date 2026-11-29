@@ -188,6 +188,12 @@ table.trt.tk tfoot td:empty{display:none}table.trt.tk tfoot td:nth-child(2){grid
 .gtot{display:flex;flex-direction:column;margin:14px 0 4px;padding:12px 14px;border-radius:12px;background:var(--sf2)}.gtot span{font-size:13px;color:var(--mt)}.gtot b{font-size:28px}.gtot small{color:var(--mt)}
 .pvc{border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:10px;display:flex;flex-direction:column;gap:3px}.pvh b{font-size:16px}.pvs{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-top:6px}.pva{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.pva a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .opn{border-color:var(--ac)}
+.arqmini{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px}.arqmini span{background:var(--sf2);padding:4px 10px;border-radius:8px}.arqmini .tt2{background:var(--ac);color:#fff}
+.mpsel{padding:5px 8px;border-radius:99px;font-size:12px;font-weight:700;border:1px solid var(--bd);background:var(--sf2);color:var(--tx)}.mpsel.ef{color:#16a34a}.mpsel.dg{color:#3b82f6}
+table.arq td.dj{color:var(--mt);font-weight:700;text-align:center}table.arq th:nth-child(2){text-align:center}
+.ln.stk{flex-wrap:wrap;gap:8px}.prc{display:inline-flex;align-items:center;gap:4px}.prc input{width:90px;padding:6px 8px;text-align:right;background:var(--sf2);color:var(--tx);border:1px solid var(--bd);border-radius:8px}
+label.sw{display:flex;gap:10px;align-items:center;margin:4px 0}
+@media(max-width:600px){table.trt.tk.ac td:nth-child(5){grid-row:1;grid-column:4}table.trt.tk.ac tr{grid-template-columns:auto 1fr auto auto}}
 </style>
 </head>
 <body>
@@ -299,7 +305,7 @@ async function api(action, data){
   const r = await fetch(API_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify(body)});
   const j = await r.json(); if (!j.ok) throw new Error(j.error || "Error del servidor"); return j;
 }
-function apply(j){ if (j.clientes) CL = j.clientes; if (j.codigos) CODS = j.codigos; if (j.config) { C = j.config; syncCfg(); } if (j.products) P = j.products; if (j.orders) O = j.orders; if (j.expenses) E = j.expenses; if (j.cierres) K = j.cierres; if (j.yo) ME = j.yo; if (j.turno !== undefined) TURNO = j.turno; if (j.turnos) TS = j.turnos; if (j.movimientos) MV = j.movimientos; if (j.proveedores) PV = j.proveedores; if (j.quedo !== undefined) QUEDO = j.quedo; if (j.usuarios) US = j.usuarios; }
+function apply(j){ if (j.clientes) CL = j.clientes; if (j.codigos) CODS = j.codigos; if (j.config) { C = j.config; syncCfg(); } if (j.products) P = j.products; if (j.orders) O = j.orders; if (j.expenses) E = j.expenses; if (j.cierres) K = j.cierres; if (j.yo) ME = j.yo; if (j.turno !== undefined) TURNO = j.turno; if (j.turnos) TS = j.turnos; if (j.movimientos) MV = j.movimientos; if (j.proveedores) PV = j.proveedores; if (j.ultimo !== undefined) ULT = j.ultimo; if (j.quedo !== undefined) QUEDO = j.quedo; if (j.usuarios) US = j.usuarios; }
 async function run(action, data, msg){
   try { const j = await api(action, data); apply(j); if (msg) toast(msg); return j; }
   catch(err){ toast(err.message || "No se pudo completar. Revisá la conexión."); return null; }
@@ -326,6 +332,7 @@ function dsync(){ try { const x = JSON.parse(localStorage.getItem(LSK)); if (x &
 function dload(){ if (D) return; try { D = JSON.parse(localStorage.getItem(LSK)); } catch(e){ D = null; } if (!D || !D.products) { D = seedDemo(); dsave(); } }
 let DYO = {id:"dueno", nombre:"Dueño", rol:"dueno"};
 const dTurno = () => (D.turnos || []).find(t => t.estado === "Abierto") || null;
+const dUlt = caj => { const u = (D.turnos || []).filter(t => t.estado === "Cerrado").sort((a, b) => String(b.fin).localeCompare(String(a.fin)))[0]; if (!u) return null; return caj ? {nombre:u.nombre, fin:u.fin, queda:u.queda, retiro:u.retiro, efectivo_contado:u.efectivo_contado, arqueo:u.arqueo} : u; };
 const dQuedo = () => { const u = (D.turnos || []).filter(t => t.estado === "Cerrado").sort((a, b) => String(b.fin).localeCompare(String(a.fin)))[0]; return u ? (u.queda != null ? u.queda : u.efectivo_contado) : 0; };
 const dCalc = t => { const vs = D.orders.filter(o => o.turno === t.id && paid(o)), pp = {}; vs.forEach(o => pp[o.pago] = r2((pp[o.pago] || 0) + o.total));
   const cash = r2(vs.filter(o => /efectivo/i.test(o.pago)).reduce((x, o) => x + o.total, 0)), gef = r2(D.expenses.filter(g => g.turno === t.id).reduce((x, g) => x + g.monto, 0)), ret = r2((D.movs || []).filter(m => m.tipo === "retiro_efectivo" && m.turno === t.id).reduce((x, m) => x + m.monto, 0));
@@ -333,8 +340,8 @@ const dCalc = t => { const vs = D.orders.filter(o => o.turno === t.id && paid(o)
 function snap(){
   const ab = dTurno(), yo = DYO;
   if (yo.rol !== "dueno") { const mio = ab && String(ab.usuario) === String(yo.id) ? ab : null;
-    return {ok:true, yo, config:D.config, products:D.products.map(p => { const c = Object.assign({}, p); delete c.costo; return c; }), turno:ab, orders:mio ? D.orders.filter(o => o.turno === mio.id) : [], expenses:mio ? D.expenses.filter(g => g.turno === mio.id) : [], movimientos:mio ? (D.movs || []).filter(m => m.turno === mio.id) : [], quedo:dQuedo(), turnos:[], usuarios:[], cierres:[], codigos:[], clientes:[]}; }
-  return {ok:true, yo, turno:ab, turnos:D.turnos || [], movimientos:D.movs || [], quedo:dQuedo(), proveedores:D.provs || [], usuarios:(D.users || []).map(u => ({id:u.id, nombre:u.nombre, rol:u.rol, activo:u.activo})), config:D.config, products:D.products, orders:D.orders, expenses:D.expenses, cierres:D.cierres, codigos:D.codigos, clientes:D.clientes || []};
+    return {ok:true, yo, config:D.config, products:D.products.map(p => { const c = Object.assign({}, p); delete c.costo; return c; }), turno:ab, orders:mio ? D.orders.filter(o => o.turno === mio.id) : [], expenses:mio ? D.expenses.filter(g => g.turno === mio.id) : [], movimientos:mio ? (D.movs || []).filter(m => m.turno === mio.id) : [], quedo:dQuedo(), ultimo:dUlt(true), proveedores:(D.provs || []).map(p => ({id:p.id, nombre:p.nombre})), turnos:[], usuarios:[], cierres:[], codigos:[], clientes:[]}; }
+  return {ok:true, yo, turno:ab, turnos:D.turnos || [], movimientos:D.movs || [], quedo:dQuedo(), ultimo:dUlt(false), proveedores:D.provs || [], usuarios:(D.users || []).map(u => ({id:u.id, nombre:u.nombre, rol:u.rol, activo:u.activo})), config:D.config, products:D.products, orders:D.orders, expenses:D.expenses, cierres:D.cierres, codigos:D.codigos, clientes:D.clientes || []};
 }
 const cliMay = c => (D.codigos || []).find(x => x.codigo.toUpperCase() === String(c || "").trim().toUpperCase());
 function cl(s, n){ return String(s == null ? "" : s).trim().slice(0, n); }
@@ -356,7 +363,8 @@ function local(b){
     dsave(); return {ok:true, id, items, total:tot(items), tipo:D.orders[D.orders.length-1].tipo, fecha:D.orders[D.orders.length-1].fecha, config:D.config};
   }
   { const u = (D.users || []).find(x => x.pin === b.pin && x.activo); if (b.pin === D.pin) DYO = {id:"dueno", nombre:"Dueño", rol:"dueno"}; else if (u) DYO = {id:String(u.id), nombre:u.nombre, rol:"cajero"}; else throw new Error("PIN incorrecto"); }
-  if (DYO.rol !== "dueno" && !["load","pulse","sale","shift_open","shift_close","shift_expense"].includes(a)) throw new Error("Tu usuario no tiene permiso para esto. Pedíselo al dueño.");
+  if (DYO.rol !== "dueno" && !["load","pulse","sale","shift_open","shift_close","shift_expense","sale_pay","sale_del","price_set","stock_adjust"].includes(a)) throw new Error("Tu usuario no tiene permiso para esto. Pedíselo al dueño.");
+  if (DYO.rol !== "dueno" && ({sale_del:"perm_borrar", price_set:"perm_precios", stock_adjust:"perm_stock"})[a] && D.config[({sale_del:"perm_borrar", price_set:"perm_precios", stock_adjust:"perm_stock"})[a]] !== "SI") throw new Error("Tu usuario no tiene permiso para esto. Pedíselo al dueño.");
   if (a === "pulse") { dsync(); const l = D.orders.slice().sort((x, y) => Date.parse(y.fecha) - Date.parse(x.fecha))[0]; return {ok:true, ult:l ? l.id : "", t:l ? Date.parse(l.fecha) : 0}; }
   if (a === "load") { dsync(); return snap(); }
   if (a === "order_del") {
@@ -417,7 +425,7 @@ function local(b){
   if (a === "stock_adjust") { const p = D.products.find(x => x.id === b.id); p.stock = Math.max(0, p.stock + Math.floor(+b.delta)); dsave(); return snap(); }
   if (a === "expense_add") { const e = b.expense; if (!(+e.monto > 0)) throw new Error("Monto inválido"); const epg = cl(e.pago,20) || "Efectivo", eab = /efectivo/i.test(epg) && D.config.mod_turnos === "SI" && dkey(e.fecha) === dkey(new Date()) ? dTurno() : null; D.expenses.push({id:Date.now(), fecha:dkey(e.fecha), categoria:cl(e.categoria,40), descripcion:cl(e.descripcion,160), monto:r2(+e.monto), pago:epg, usuario:eab ? DYO.nombre : "", turno:eab ? eab.id : "", proveedor:cl(e.proveedor, 60)}); dsave(); return snap(); }
   if (a === "expense_del") { D.expenses = D.expenses.filter(x => x.id !== b.id); dsave(); return snap(); }
-  if (a === "config_save") { const c = b.config; D.config = {negocio:cl(c.negocio,60) || "Tienda", intro:cl(c.intro,600), titulo:cl(c.titulo,80), tasa:+c.tasa > 0 ? +c.tasa : D.config.tasa, whatsapp:String(c.whatsapp || "").replace(/\D/g,""), entregas:c.entregas, pagos:c.pagos, min_mayor:Math.max(1, +c.min_mayor || 5)}; ["legal","rif","correo","instagram","tiktok","lema","ciudad","color","logo_url","mod_tienda","mod_mayorista","mod_credito","mod_sabores","pais","mod_turnos","reporte_email","reporte_cierre","reporte_diario"].forEach(k => { if (c[k] !== undefined) D.config[k] = cl(c[k], 200); }); if (c.wa_dueno !== undefined) D.config.wa_dueno = String(c.wa_dueno || "").replace(/\D/g,""); dsave(); return snap(); }
+  if (a === "config_save") { const c = b.config; D.config = {negocio:cl(c.negocio,60) || "Tienda", intro:cl(c.intro,600), titulo:cl(c.titulo,80), tasa:+c.tasa > 0 ? +c.tasa : D.config.tasa, whatsapp:String(c.whatsapp || "").replace(/\D/g,""), entregas:c.entregas, pagos:c.pagos, min_mayor:Math.max(1, +c.min_mayor || 5)}; ["legal","rif","correo","instagram","tiktok","lema","ciudad","color","logo_url","mod_tienda","mod_mayorista","mod_credito","mod_sabores","pais","mod_turnos","reporte_email","reporte_cierre","reporte_diario","perm_borrar","perm_precios","perm_stock"].forEach(k => { if (c[k] !== undefined) D.config[k] = cl(c[k], 200); }); if (c.wa_dueno !== undefined) D.config.wa_dueno = String(c.wa_dueno || "").replace(/\D/g,""); dsave(); return snap(); }
   if (a === "report_send") { if (!(D.config.reporte_email || D.config.correo)) throw new Error("Cargá el correo para reportes en Ajustes"); return {ok:true, enviado:D.config.reporte_email || D.config.correo, demo:true}; }
   if (a === "close_save") { const c = b.cierre; D.cierres = D.cierres.filter(x => x.fecha !== c.fecha); D.cierres.push(c); dsave(); return snap(); }
   if (a === "reset") { D = seedDemo(); dsave(); return snap(); }
@@ -430,24 +438,33 @@ function local(b){
   if (a === "shift_open") { D.turnos = D.turnos || []; D.movs = D.movs || []; const ab = dTurno();
     const quien = DYO; // el turno es de quien abre la caja
     if (ab) { if (String(ab.usuario) === String(quien.id)) return snap(); throw new Error("Hay un turno abierto de " + ab.nombre + ". Primero tiene que cerrarlo."); }
-    const ci = b.fondo === "" || b.fondo == null ? dQuedo() : Math.max(0, r2(+b.fondo || 0)), ri = DYO.rol === "dueno" ? Math.max(0, r2(+b.retiro || 0)) : 0;
+    const aqi = b.arqueo ? (() => { const det = {}; let tt = 0; [20000,10000,2000,1000,500,200,100,50,20,10].forEach(x => { const q = Math.max(0, Math.floor(+b.arqueo[x] || 0)); if (q) { det[x] = q; tt += x * q; } }); const mo = Math.max(0, +b.arqueo.monedas || 0); if (mo) { det.monedas = mo; tt += mo; } return {det, tt:r2(tt)}; })() : null;
+    const ci = aqi ? aqi.tt : b.fondo === "" || b.fondo == null ? dQuedo() : Math.max(0, r2(+b.fondo || 0)), ri = DYO.rol === "dueno" ? Math.max(0, r2(+b.retiro || 0)) : 0;
     if (ri > ci) throw new Error("No te podés llevar más de lo que hay en la caja");
     const id = "T-" + (D.turnos.length + 1);
     if (ri) D.movs.push({id:Date.now(), fecha:new Date().toISOString(), tipo:"retiro_efectivo", medio:"Efectivo", monto:ri, usuario:DYO.nombre, turno:"", nota:"Retiro al abrir " + id});
-    D.turnos.push({id, usuario:String(quien.id), nombre:quien.nombre, inicio:new Date().toISOString(), fin:"", contado_ini:ci, retiro_ini:ri, fondo:r2(ci - ri), ventas:0, cobros_efectivo:0, gastos_efectivo:0, efectivo_esperado:0, efectivo_contado:0, diferencia:0, por_pago:{}, cantidad:0, notas:"", estado:"Abierto", retiros:0, retiro:0, queda:0, arqueo:{}}); dsave(); return snap(); }
+    D.turnos.push({id, usuario:String(quien.id), nombre:quien.nombre, inicio:new Date().toISOString(), fin:"", contado_ini:ci, retiro_ini:ri, arqueo_ini:aqi ? aqi.det : {}, fondo:r2(ci - ri), ventas:0, cobros_efectivo:0, gastos_efectivo:0, efectivo_esperado:0, efectivo_contado:0, diferencia:0, por_pago:{}, cantidad:0, notas:"", estado:"Abierto", retiros:0, retiro:0, queda:0, arqueo:{}}); dsave(); return snap(); }
+  if (a === "sale_pay" || a === "sale_del") { const o = D.orders.find(x => x.id === b.id); if (!o) throw new Error("Venta no encontrada"); if (o.tipo !== "Mostrador") throw new Error("Solo ventas de mostrador");
+    if (DYO.rol !== "dueno") { const t = dTurno(); if (!t || o.turno !== t.id || String(t.usuario) !== String(DYO.id)) throw new Error("Solo podés corregir ventas de tu turno abierto"); }
+    D.movs = D.movs || []; const log = (tipo, monto, nota) => D.movs.push({id:Date.now() + Math.floor(Math.random() * 999), fecha:new Date().toISOString(), tipo, medio:"", monto, usuario:DYO.nombre, turno:o.turno, nota});
+    if (a === "sale_pay") { const pg = cl(b.pago, 40); if (!pg) throw new Error("Elegí el medio de pago"); if (pg !== o.pago) { log("cambio_pago", 0, o.id + ": " + o.pago + " → " + pg); o.pago = pg; } }
+    else { o.items.forEach(i => { const p = D.products.find(x => x.id === i.id); if (p) p.stock += i.q; }); D.orders = D.orders.filter(x => x !== o); log("anulacion", o.total, o.id + " anulada (" + o.pago + ")" + (b.motivo ? ": " + cl(b.motivo, 100) : "")); }
+    const t = (D.turnos || []).find(x => x.id === o.turno && x.estado === "Cerrado"); if (t) { const c = dCalc(t); Object.assign(t, {ventas:r2(c.vs.reduce((x, y) => x + y.total, 0)), cobros_efectivo:c.cash, gastos_efectivo:c.gef, efectivo_esperado:c.esp, diferencia:r2(t.efectivo_contado - c.esp), por_pago:c.pp, cantidad:c.vs.length}); }
+    dsave(); return snap(); }
+  if (a === "price_set") { const p = D.products.find(x => x.id === +b.id), v = r2(+b.precio || 0); if (!p) throw new Error("Producto no encontrado"); if (!(v > 0)) throw new Error("Escribí un precio válido"); D.movs = D.movs || []; D.movs.push({id:Date.now(), fecha:new Date().toISOString(), tipo:"cambio_precio", medio:"", monto:0, usuario:DYO.nombre, turno:"", nota:p.nombre + ": " + p.precio + " → " + v}); p.precio = v; dsave(); return snap(); }
   if (a === "prov_save") { D.provs = D.provs || []; const p = b.prov || {}, nombre = cl(p.nombre, 60); if (!nombre) throw new Error("Escribí el nombre del proveedor");
     const fila = {nombre, rubro:cl(p.rubro, 80), telefono:String(p.telefono || "").replace(/[^\d+]/g, "").slice(0, 20), dias:cl(p.dias, 80), notas:cl(p.notas, 300)};
     if (p.id) { const ex = D.provs.find(x => x.id === +p.id); if (!ex) throw new Error("Proveedor no encontrado"); Object.assign(ex, fila); } else D.provs.push(Object.assign({id:Date.now()}, fila)); dsave(); return snap(); }
   if (a === "prov_del") { D.provs = (D.provs || []).filter(x => x.id !== +b.id); dsave(); return snap(); }
   if (a === "shift_expense") { const t = dTurno(); if (!t) throw new Error("No hay un turno abierto"); if (DYO.rol !== "dueno" && String(t.usuario) !== String(DYO.id)) throw new Error("El turno abierto es de " + t.nombre);
     const m = r2(+((b.gasto || {}).monto)); if (!(m > 0)) throw new Error("Escribí el monto");
-    D.expenses.push({id:Date.now(), fecha:dkey(new Date()), categoria:cl(b.gasto.categoria, 40) || "Otros", descripcion:cl(b.gasto.descripcion, 160) || "Salida de caja", monto:m, pago:"Efectivo", usuario:DYO.nombre, turno:t.id}); dsave(); return snap(); }
+    D.expenses.push({id:Date.now(), fecha:dkey(new Date()), categoria:cl(b.gasto.categoria, 40) || "Otros", descripcion:cl(b.gasto.descripcion, 160) || "Salida de caja", monto:m, pago:"Efectivo", usuario:DYO.nombre, turno:t.id, proveedor:cl(b.gasto.proveedor, 60)}); dsave(); return snap(); }
   if (a === "shift_close") { const t = (D.turnos || []).find(x => x.id === b.id && x.estado === "Abierto"); if (!t) throw new Error("Ese turno ya está cerrado");
     if (DYO.rol !== "dueno" && String(t.usuario) !== String(DYO.id)) throw new Error("Solo " + t.nombre + " o el dueño pueden cerrar este turno");
     const aq = b.arqueo || null, det = {}; let cn = +b.contado;
     if (aq) { cn = 0; [20000,10000,2000,1000,500,200,100,50,20,10].forEach(x => { const q = Math.max(0, Math.floor(+aq[x] || 0)); if (q) { det[x] = q; cn += x * q; } }); const mo = Math.max(0, +aq.monedas || 0); if (mo) { det.monedas = mo; cn += mo; } cn = r2(cn); }
     if (!(cn >= 0)) throw new Error("Contá el efectivo de la caja");
-    const ret = Math.max(0, r2(+b.retiro || 0)); if (ret > cn) throw new Error("No se puede retirar más de lo que hay en la caja");
+    const ret = DYO.rol === "dueno" ? Math.max(0, r2(+b.retiro || 0)) : 0; if (ret > cn) throw new Error("No se puede retirar más de lo que hay en la caja");
     const c = dCalc(t);
     Object.assign(t, {fin:new Date().toISOString(), ventas:r2(c.vs.reduce((x, o) => x + o.total, 0)), cobros_efectivo:c.cash, gastos_efectivo:c.gef, efectivo_esperado:c.esp, efectivo_contado:cn, diferencia:r2(cn - c.esp), por_pago:c.pp, cantidad:c.vs.length, notas:cl(b.notas, 160), estado:"Cerrado", retiros:c.ret, retiro:ret, queda:r2(cn - ret), arqueo:det}); dsave(); return snap(); }
   if (a === "cash_move") { const m = b.mov || {}, monto = r2(+m.monto || 0); if (!(monto > 0)) throw new Error("Escribí el monto"); D.movs = D.movs || [];
@@ -877,7 +894,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) puls
 document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
 
 /* ============ CAJA DE MOSTRADOR: venta rápida, usuarios y turnos ============ */
-let ME = {id:"dueno", nombre:"Dueño", rol:"dueno"}, TURNO = null, TS = [], US = [], MV = [], QUEDO = 0, PV = [], VC = [], VP = "", VQ = "", VREC = "";
+let ME = {id:"dueno", nombre:"Dueño", rol:"dueno"}, TURNO = null, TS = [], US = [], MV = [], QUEDO = 0, PV = [], ULT = null, VC = [], VP = "", VQ = "", VREC = "";
 const esDueno = () => ME.rol === "dueno";
 const turnoMio = () => TURNO && (String(TURNO.usuario) === String(ME.id));
 const hhmm = v => { const d = new Date(v); return isNaN(d) ? "" : pad(d.getHours()) + ":" + pad(d.getMinutes()); };
@@ -967,21 +984,6 @@ document.addEventListener("change", e => { const t = e.target; if (t.id === "gdd
 // Calendario: se abre al tocar cualquier campo de fecha
 document.addEventListener("click", e => { const t = e.target; if (t.tagName === "INPUT" && t.type === "date" && t.showPicker) { try { t.showPicker(); } catch (x) {} } });
 
-/* ============ APERTURA DE TURNO: cuenta la caja, retiro de la dueña y para quién se abre ============ */
-function openBox(){
-  const ult = TS.filter(t => t.estado === "Cerrado").sort((a, b) => String(b.fin).localeCompare(String(a.fin)))[0], q = ult ? ult.queda : QUEDO;
-  let txt = QUEDO ? 'Al cerrar el turno anterior quedaron <b>' + usd(QUEDO) + '</b> en la caja. Contalos y confirmá.' : 'Contá el efectivo que hay en la caja al empezar.';
-  if (ult) { const pp = ult.por_pago || {}, dg = Object.entries(pp).filter(([k]) => !/efectivo/i.test(k));
-    txt = '<b>' + esc(ult.nombre) + '</b> cerró a las ' + hhmm(ult.fin) + ': vendió <b>' + usd(ult.ventas) + '</b> → efectivo ' + usd(ult.cobros_efectivo) + dg.map(([k, v]) => ' · ' + esc(k) + ' ' + usd(v)).join("") + '.<br>En la caja quedaron <b>' + usd(q) + '</b>' + (ult.retiro ? ' (contó ' + usd(ult.efectivo_contado) + ' y se retiraron ' + usd(ult.retiro) + ')' : ' (inicial ' + usd(ult.fondo) + ' + efectivo ' + usd(ult.cobros_efectivo) + (ult.gastos_efectivo ? ' − gastos ' + usd(ult.gastos_efectivo) : '') + ')') + '.'; }
-  return '<div class="box opn"><h3>☀️ Abrir caja</h3><p class="small" style="margin-top:0">' + txt + '</p><div class="f t">' +
-    '<label class="small">Efectivo que hay en la caja (contalo)<input id="tf" type="number" inputmode="numeric" step="1" value="' + (q || "") + '"></label><p class="small" id="tfw" style="margin:0"></p>' +
-    (esDueno() ? '<label class="small">Te llevás (retiro)<input id="tfr" type="number" inputmode="numeric" step="1" min="0" placeholder="0"></label>' : '') +
-    '<div class="ln cs big"><div>Arranca el turno con</div><b id="tfq">' + usd(q || 0) + '</b></div><button class="btn" data-a="tOpen">Abrir turno</button></div></div>';
-}
-function openUpd(){ const tf = $("tf"), q = $("tfq"); if (!tf || !q) return; const v = Math.max(0, parseFloat(tf.value) || 0), rr = Math.max(0, parseFloat(($("tfr") || {}).value) || 0); q.textContent = usd(r2(v - rr)); q.className = v - rr < 0 ? "neg" : "";
-  const ult = TS.filter(t => t.estado === "Cerrado").sort((a, b) => String(b.fin).localeCompare(String(a.fin)))[0], w = $("tfw"); if (w) w.innerHTML = ult && tf.value !== "" && r2(v - ult.queda) !== 0 ? '<b class="neg">Ojo: ' + (v < ult.queda ? "faltan " : "sobran ") + usd(Math.abs(r2(v - ult.queda))) + ' respecto de lo que dejó ' + esc(ult.nombre) + '</b>' : ""; }
-document.addEventListener("input", e => { if (e.target.id === "tf" || e.target.id === "tfr") openUpd(); });
-
 /* ============ CAJA: arqueo por billetes, retiros de la dueña y saldo de Mercado Pago ============ */
 const BILLETES = [20000, 10000, 2000, 1000, 500, 200, 100, 50, 20, 10];
 let ARQ = {}, ARQT = "";
@@ -1015,10 +1017,9 @@ function vCajaT(){
       '<tfoot><tr><td colspan="2">Total contado</td><td id="aqt">' + usd(arqTotal()) + '</td></tr></tfoot></table></div>' +
       '<div class="box"><h3>Control del turno</h3>' + cajaCtl(c) +
       '<div class="ln"><div>Contaste</div><b id="aqc">' + usd(arqTotal()) + '</b></div><div class="ln dif"><div><b>Diferencia</b></div><b id="tdif">—</b></div>' +
-      '<div class="f" style="margin-top:12px"><label class="small">Se lleva la dueña (retiro al cerrar)<input id="tret" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label><div class="ln cs big"><div>Queda en caja para el próximo turno</div><b id="tqueda">' + usd(arqTotal()) + '</b></div><label class="small">Notas<input id="tn" maxlength="160" placeholder="Ej. faltó cambio, billete roto…"></label><button class="btn" data-a="tClose">Cerrar turno</button></div></div></div>' +
-      '<div class="two"><div class="box"><h3>Gastos pagados con plata de la caja</h3>' + (E.filter(g => g.turno === TURNO.id).map(g => '<div class="ln"><div>' + esc(g.descripcion) + ' <span class="small">' + esc(g.usuario || "") + '</span></div><b>' + usd(g.monto) + '</b></div>').join("") || '<p class="small">Sin gastos en este turno.</p>') +
-      '<div class="f t"><label class="small">Monto<input id="tgm" type="number" inputmode="decimal" step="1"></label><label class="small">Motivo (ej. pago al proveedor de bebidas)<input id="tgd" maxlength="160"></label><button class="btn gh" data-a="tExp">Registrar gasto en efectivo</button></div></div>' +
-      (esDueno() ? '<div class="box"><h3>Retirar efectivo ahora</h3><p class="small" style="margin-top:0">Si te llevás plata de la caja antes del cierre, registrala acá para que el arqueo dé bien.</p>' + (MV.filter(m => m.turno === TURNO.id).map(m => '<div class="ln"><div>' + hhmm(m.fecha) + ' · ' + esc(m.nota || "Retiro") + '</div><b>' + usd(m.monto) + '</b></div>').join("")) + '<div class="f t"><label class="small">Monto<input id="rem" type="number" inputmode="numeric" step="1"></label><button class="btn gh" data-a="cRetE">Registrar retiro</button></div></div>' : '') + '</div>';
+      '<div class="f" style="margin-top:12px">' + (esDueno() ? '<label class="small">Te llevás (retiro al cerrar)<input id="tret" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label>' : '') + '<div class="ln cs big"><div>Queda en caja para el próximo turno</div><b id="tqueda">' + usd(arqTotal()) + '</b></div><label class="small">Notas<input id="tn" maxlength="160" placeholder="Ej. faltó cambio, billete roto…"></label><button class="btn" data-a="tClose">Cerrar turno</button></div></div></div>' +
+      '<div class="two">' + gastoBox() +
+      (esDueno() ? '<div class="box"><h3>Retirar efectivo ahora</h3><p class="small" style="margin-top:0">Si te llevás plata de la caja antes del cierre, registrala acá para que el arqueo dé bien.</p>' + (MV.filter(m => m.tipo === "retiro_efectivo" && m.turno === TURNO.id).map(m => '<div class="ln"><div>' + hhmm(m.fecha) + ' · ' + esc(m.nota || "Retiro") + '</div><b>' + usd(m.monto) + '</b></div>').join("")) + '<div class="f t"><label class="small">Monto<input id="rem" type="number" inputmode="numeric" step="1"></label><button class="btn gh" data-a="cRetE">Registrar retiro</button></div></div>' : '') + '</div>';
   }
   if (esDueno()) {
     const s = saldosDig(), ks = Object.keys(s).filter(k => s[k] > 0 || /mercado/i.test(k));
@@ -1028,7 +1029,7 @@ function vCajaT(){
       (MV.filter(m => m.tipo === "retiro_digital").slice(-5).reverse().map(m => '<div class="ln"><div class="small">' + fdt(m.fecha) + ' · retiro de ' + esc(m.medio) + '</div><span>' + usd(m.monto) + '</span></div>').join("")) + '</div>';
   }
   $("sec").innerHTML = h;
-  cajaUpd();
+  cajaUpd(); openUpd();
 }
 function cajaUpd(){
   if (!$("aqt") || !TURNO) return;
@@ -1040,18 +1041,14 @@ function cajaUpd(){
   const ret = Math.max(0, parseFloat(($("tret") || {}).value) || 0), q = $("tqueda"); if (q) { q.textContent = usd(r2(t - ret)); q.className = t - ret < 0 ? "neg" : ""; }
 }
 document.addEventListener("input", e => { const t = e.target; if (t.classList && t.classList.contains("aq")) { ARQ[t.dataset.b] = t.value; cajaUpd(); } else if (t.id === "tret") cajaUpd(); });
-// Detalle de lo vendido en un turno: productos con cantidad y precio, por forma de pago y cada venta
-function detTurno(t){
-  const vs = ventasTurno(t.id).slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))), pr = {}, by = {};
-  if (!vs.length) return '<div class="trx"><p class="small">No hubo ventas en este turno.</p></div>';
-  vs.forEach(o => { by[o.pago] = r2((by[o.pago] || 0) + o.total); o.items.forEach(i => { const k = i.id + "|" + i.p, p = P.find(x => x.id === i.id); pr[k] = pr[k] || {n:i.n, cod:p ? p.codigo : "", p:i.p, q:0}; pr[k].q += i.q; }); });
-  const L = Object.values(pr).sort((a, b) => b.q * b.p - a.q * a.p), tot = r2(L.reduce((a, x) => a + x.q * x.p, 0)), uni = L.reduce((a, x) => a + x.q, 0);
-  return '<div class="trx"><h4 class="trh">🕘 Ventas una por una (' + vs.length + ')</h4><table class="trt tk"><thead><tr><th>Hora</th><th>Productos</th><th>Medio de pago</th><th>Total</th></tr></thead><tbody>' +
-    vs.map(o => '<tr><td><b>' + hhmm(o.fecha) + '</b><br><span class="small">' + esc(o.id) + '</span></td><td>' + o.items.map(i => { const p = P.find(x => x.id === i.id); return '<div>' + i.q + ' × ' + (p && p.codigo ? '<span class="cod">' + esc(p.codigo) + '</span> ' : '') + esc(i.n) + ' <span class="small">' + usd(i.p) + (i.q > 1 ? ' c/u' : '') + '</span></div>'; }).join("") + '</td><td><span class="mp ' + (/efectivo/i.test(o.pago) ? "ef" : "dg") + '">' + esc(o.pago) + '</span></td><td><b>' + usd(o.total) + '</b></td></tr>').join("") +
-    '</tbody><tfoot><tr><td></td><td colspan="2">' + Object.entries(by).map(([k, v]) => esc(k) + ' ' + usd(v)).join(" · ") + '</td><td>' + usd(tot) + '</td></tr></tfoot></table>' +
-    '<h4 class="trh">📦 Resumen por producto (' + uni + ' unidades)</h4><table class="trt"><thead><tr><th>Código</th><th>Producto</th><th>Cant.</th><th>Precio</th><th>Total</th></tr></thead><tbody>' +
-    L.map(x => '<tr><td><span class="cod">' + esc(x.cod || "—") + '</span></td><td>' + esc(x.n) + '</td><td>' + x.q + '</td><td>' + usd(x.p) + '</td><td><b>' + usd(r2(x.q * x.p)) + '</b></td></tr>').join("") +
-    '</tbody><tfoot><tr><td></td><td>Total</td><td>' + uni + '</td><td></td><td>' + usd(tot) + '</td></tr></tfoot></table></div>';
+/* ============ MI TURNO / TURNOS: mismo panel para todos; la dueña ve todo y retira saldos ============ */
+const PERM = k => esDueno() || C["perm_" + k] === "SI";
+const puedeEditarVenta = o => o.tipo === "Mostrador" && (esDueno() || (TURNO && o.turno === TURNO.id && turnoMio()));
+const PAGOS_AR = () => (C.pagos && C.pagos.length ? C.pagos : ["Efectivo", "Mercado Pago", "Transferencia", "Débito"]);
+function gastoBox(){
+  return '<div class="box"><h3>💸 Pagos y gastos con plata de la caja</h3>' + (E.filter(g => g.turno === TURNO.id).map(g => '<div class="ln"><div>' + esc(g.descripcion) + (g.proveedor ? ' <span class="small">· ' + esc(g.proveedor) + '</span>' : '') + ' <span class="small">' + hhmm(g.id) + ' ' + esc(g.usuario || "") + '</span></div><b>' + usd(g.monto) + '</b></div>').join("") || '<p class="small">Sin pagos en este turno.</p>') +
+    '<div class="f t"><label class="small">Monto<input id="tgm" type="number" inputmode="numeric" step="1" min="0"></label>' + (PV.length ? '<label class="small">Proveedor<select id="tgp"><option value="">— Otro gasto —</option>' + PV.map(p => '<option>' + esc(p.nombre) + '</option>').join("") + '</select></label>' : '') + '<label class="small">Detalle (ej. 2 cajones de gaseosa)<input id="tgd" maxlength="160"></label><button class="btn gh" data-a="tExp">Registrar pago</button></div>' +
+    (esDueno() ? '' : '<p class="small" style="margin:8px 0 0">Los retiros de plata los hace solo la dueña.</p>') + '</div>';
 }
 function vTur(){
   let h = '<h2 class="sect">' + (esDueno() ? "Turnos de caja" : "Mi turno") + '</h2>';
@@ -1061,27 +1058,93 @@ function vTur(){
     h += '<div class="box"><h3>Turno abierto de ' + esc(TURNO.nombre) + '</h3><p class="small">Desde las ' + hhmm(TURNO.inicio) + '. Cuando lo cierre vas a poder abrir el tuyo.</p></div>';
   } else {
     const c = calcT(TURNO);
-    h += '<div class="vban">🟢 Turno de <b>' + esc(TURNO.nombre) + '</b> · abierto ' + fdt(TURNO.inicio) + '</div><div class="kpis"><div class="kpi"><span>Vendido en el turno</span><b>' + usd(c.ventas) + '</b><small>' + c.vs.length + (c.vs.length === 1 ? " venta" : " ventas") + '</small></div><div class="kpi"><span>Efectivo que debería haber</span><b>' + usd(c.esp) + '</b><small>Inicial ' + usd(TURNO.fondo) + ' + efectivo ' + usd(c.cash) + ' − salidas ' + usd(c.gef) + '</small></div></div>' +
-      (esDueno() ? '<div class="box"><details class="trtk"><summary><b>🧾 Ver lo vendido en este turno (productos, cantidades y precios)</b></summary>' + detTurno(TURNO) + '</details></div>' : '') + '<div class="two"><div class="box"><h3>Por forma de pago</h3>' + (Object.keys(c.by).length ? Object.entries(c.by).map(([k, v]) => '<div class="ln"><div>' + esc(k) + '</div><b>' + usd(v) + '</b></div>').join("") : '<p class="small">Todavía no hay ventas.</p>') +
-      '<h3 style="margin-top:16px">Salidas de caja</h3>' + (E.filter(g => g.turno === TURNO.id).map(g => '<div class="ln"><div>' + esc(g.descripcion) + '</div><b>' + usd(g.monto) + '</b></div>').join("") || '<p class="small">Sin salidas.</p>') +
-      '<div class="f t"><label class="small">Monto<input id="tgm" type="number" inputmode="decimal" step="0.01"></label><label class="small">Motivo (ej. pago a proveedor)<input id="tgd" maxlength="160"></label><button class="btn gh" data-a="tExp">Registrar salida</button></div></div>' +
-      '<div class="box"><h3>Cerrar turno</h3><p class="small" style="margin-top:0">Contá el efectivo de la caja y escribilo.</p><div class="f"><label class="small">Efectivo contado<input id="tc" type="number" inputmode="decimal" step="0.01"></label><div class="ln"><div>Debería haber</div><b>' + usd(c.esp) + '</b></div><div class="ln"><div><b>Diferencia</b></div><b id="tdif">—</b></div><label class="small">Notas<input id="tn" maxlength="160"></label><button class="btn" data-a="tClose">Cerrar turno</button></div></div></div>';
+    h += '<div class="vban">🟢 Turno de <b>' + esc(TURNO.nombre) + '</b> · abierto ' + fdt(TURNO.inicio) + (TURNO.contado_ini !== undefined && TURNO.arqueo_ini && Object.keys(TURNO.arqueo_ini).length ? ' · abrió contando ' + usd(TURNO.contado_ini) : '') + '</div>' +
+      '<div class="kpis"><div class="kpi"><span>Vendido en el turno</span><b>' + usd(c.ventas) + '</b><small>' + c.vs.length + (c.vs.length === 1 ? " venta" : " ventas") + '</small></div>' + Object.entries(c.by).map(([k, v]) => '<div class="kpi"><span>' + esc(k) + '</span><b>' + usd(v) + '</b></div>').join("") + '<div class="kpi"><span>Efectivo que debería haber</span><b>' + usd(c.esp) + '</b><small>Inicial ' + usd(TURNO.fondo) + ' + efectivo ' + usd(c.cash) + ' − pagos ' + usd(c.gef) + (c.ret ? ' − retiros ' + usd(c.ret) : '') + '</small></div></div>' +
+      '<div class="box"><h3>🧾 Lo que se va cobrando</h3><p class="small" style="margin-top:0">' + (PERM("borrar") ? 'Si te equivocaste, podés cambiar el medio de pago o anular la venta.' : 'Si te equivocaste de medio de pago, cambialo acá. Para anular una venta, pedíselo a la dueña.') + '</p>' + detTurno(TURNO, true) + '</div>' +
+      '<div class="two">' + gastoBox() + '<div class="box"><h3>🔒 Cerrar turno</h3><p class="small" style="margin-top:0">Para cerrar, contá la plata billete por billete en la solapa <b>Caja</b>. Ese arqueo es el que va a ver quien abra el próximo turno.</p><div class="ln"><div>Debería haber en caja</div><b>' + usd(c.esp) + '</b></div><button class="btn" data-a="tab" data-v="cja" style="margin-top:10px">🧮 Ir a Caja para contar y cerrar</button></div></div>';
   }
   if (esDueno()) {
     const cs = TS.filter(t => t.estado === "Cerrado").sort((a, b) => String(b.inicio).localeCompare(String(a.inicio))).slice(0, 30);
-    h += '<div class="box"><h3>Turnos cerrados</h3>' + (cs.length ? '<div class="tt">' + cs.map(t => '<details class="trd"><summary class="ln"><div><b>' + esc(t.nombre) + '</b><br><span class="small">' + fdate(t.inicio) + ' · ' + hhmm(t.inicio) + '–' + hhmm(t.fin) + ' · ' + t.cantidad + ' ventas</span></div><span>Vendió <b>' + usd(t.ventas) + '</b><br><span class="small">' + Object.entries(t.por_pago || {}).map(([k, v]) => esc(k) + ' ' + usd(v)).join(' · ') + '</span></span><span class="small">' + (t.retiro_ini ? 'Al abrir había ' + usd(t.contado_ini) + ', se retiraron ' + usd(t.retiro_ini) + ' → arrancó con ' + usd(t.fondo) + '<br>' : '') + 'Debía haber ' + usd(t.efectivo_esperado) + ' (inicial ' + usd(t.fondo) + ' + efectivo ' + usd(t.cobros_efectivo) + (t.gastos_efectivo ? ' − gastos ' + usd(t.gastos_efectivo) : '') + (t.retiros ? ' − retiros ' + usd(t.retiros) : '') + ') · contó ' + usd(t.efectivo_contado) + '<br>' + (t.retiro ? 'Se retiraron ' + usd(t.retiro) + ' al cerrar · ' : '') + 'quedaron <b>' + usd(t.queda) + '</b> en caja</span><b class="' + (t.diferencia < 0 ? "neg" : "pos") + '">' + (t.diferencia === 0 ? "Justo" : (t.diferencia > 0 ? "Sobra " : "Falta ") + usd(Math.abs(t.diferencia))) + '</b><span class="trv">Ver lo vendido ▾</span></summary>' + detTurno(t) + '</details>').join("") + '</div>' : '<p class="small">Todavía no hay turnos cerrados.</p>') + '</div>';
+    h += '<div class="box"><h3>Turnos cerrados</h3>' + (cs.length ? '<div class="tt">' + cs.map(t => '<details class="trd"><summary class="ln"><div><b>' + esc(t.nombre) + '</b><br><span class="small">' + fdate(t.inicio) + ' · ' + hhmm(t.inicio) + '–' + hhmm(t.fin) + ' · ' + t.cantidad + ' ventas</span></div><span>Vendió <b>' + usd(t.ventas) + '</b><br><span class="small">' + Object.entries(t.por_pago || {}).map(([k, v]) => esc(k) + ' ' + usd(v)).join(' · ') + '</span></span><span class="small">' + (t.retiro_ini ? 'Al abrir había ' + usd(t.contado_ini) + ', se retiraron ' + usd(t.retiro_ini) + ' → arrancó con ' + usd(t.fondo) + '<br>' : '') + 'Debía haber ' + usd(t.efectivo_esperado) + ' (inicial ' + usd(t.fondo) + ' + efectivo ' + usd(t.cobros_efectivo) + (t.gastos_efectivo ? ' − pagos ' + usd(t.gastos_efectivo) : '') + (t.retiros ? ' − retiros ' + usd(t.retiros) : '') + ') · contó ' + usd(t.efectivo_contado) + '<br>' + (t.retiro ? 'Se retiraron ' + usd(t.retiro) + ' al cerrar · ' : '') + 'quedaron <b>' + usd(t.queda) + '</b> en caja</span><b class="' + (t.diferencia < 0 ? "neg" : "pos") + '">' + (t.diferencia === 0 ? "✅ Justo" : (t.diferencia > 0 ? "Sobró " : "Faltó ") + usd(Math.abs(t.diferencia))) + '</b><span class="trv">Ver detalle ▾</span></summary>' + detTurno(t, true) + arqDet(t) + cambios(t) + '</details>').join("") + '</div>' : '<p class="small">Todavía no hay turnos cerrados.</p>') + '</div>';
+    const cp = MV.filter(m => m.tipo === "cambio_precio").slice(-8).reverse();
+    if (cp.length) h += '<div class="box"><h3>🏷️ Últimos cambios de precio</h3>' + cp.map(m => '<div class="ln"><div class="small">' + fdt(m.fecha) + ' · ' + esc(m.usuario) + '</div><span>' + esc(m.nota) + '</span></div>').join("") + '</div>';
   }
-  $("sec").innerHTML = h;
-  const tc = $("tc"); if (tc) tc.addEventListener("input", () => { const c = calcT(TURNO), v = parseFloat(tc.value), d = $("tdif"); if (isNaN(v)) { d.textContent = "—"; d.className = ""; return; } const x = r2(v - c.esp); d.textContent = x === 0 ? "Justo" : (x > 0 ? "Sobra " : "Falta ") + usd(Math.abs(x)); d.className = x < 0 ? "neg" : "pos"; });
+  $("sec").innerHTML = h; openUpd();
 }
+function arqDet(t){
+  const a = t.arqueo || {}, ks = Object.keys(a); if (!ks.length) return '';
+  return '<div class="trx"><h4 class="trh">🧮 Arqueo al cerrar</h4><div class="arqmini">' + BILLETES.filter(b => a[b]).map(b => '<span>' + usd(b) + ' × ' + a[b] + ' = <b>' + usd(b * a[b]) + '</b></span>').join("") + (a.monedas ? '<span>Monedas <b>' + usd(a.monedas) + '</b></span>' : '') + '<span class="tt2">Total <b>' + usd(t.efectivo_contado) + '</b></span></div></div>';
+}
+function cambios(t){
+  const L = MV.filter(m => (m.tipo === "cambio_pago" || m.tipo === "anulacion") && m.turno === t.id);
+  return L.length ? '<div class="trx"><h4 class="trh">✏️ Correcciones en este turno</h4>' + L.map(m => '<div class="ln"><div class="small">' + hhmm(m.fecha) + ' · ' + esc(m.usuario) + '</div><span class="' + (m.tipo === "anulacion" ? "neg" : "") + '">' + (m.tipo === "anulacion" ? "🗑 " : "🔁 ") + esc(m.nota) + '</span></div>').join("") + '</div>' : '';
+}
+// Detalle de un turno: ventas una por una (con hora, productos y medio de pago) y resumen por producto
+function detTurno(t, acciones){
+  const vs = ventasTurno(t.id).slice().sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))), pr = {}, by = {};
+  if (!vs.length) return '<div class="trx"><p class="small">Todavía no hay ventas en este turno.</p></div>';
+  vs.forEach(o => { by[o.pago] = r2((by[o.pago] || 0) + o.total); o.items.forEach(i => { const k = i.id + "|" + i.p, p = P.find(x => x.id === i.id); pr[k] = pr[k] || {n:i.n, cod:p ? p.codigo : "", p:i.p, q:0}; pr[k].q += i.q; }); });
+  const L = Object.values(pr).sort((a, b) => b.q * b.p - a.q * a.p), tot = r2(L.reduce((a, x) => a + x.q * x.p, 0)), uni = L.reduce((a, x) => a + x.q, 0), ac = acciones && vs.some(puedeEditarVenta);
+  return '<div class="trx"><h4 class="trh">🕘 Ventas una por una (' + vs.length + ') · la más nueva arriba</h4><table class="trt tk' + (ac ? " ac" : "") + '"><thead><tr><th>Hora</th><th>Productos</th><th>Medio de pago</th><th>Total</th>' + (ac ? '<th></th>' : '') + '</tr></thead><tbody>' +
+    vs.map(o => { const ed = ac && puedeEditarVenta(o); return '<tr><td><b>' + hhmm(o.fecha) + '</b><br><span class="small">' + esc(o.id) + (o.usuario && esDueno() ? ' · ' + esc(o.usuario) : '') + '</span></td><td>' + o.items.map(i => { const p = P.find(x => x.id === i.id); return '<div>' + i.q + ' × ' + (p && p.codigo ? '<span class="cod">' + esc(p.codigo) + '</span> ' : '') + esc(i.n) + ' <span class="small">' + usd(i.p) + (i.q > 1 ? ' c/u' : '') + '</span></div>'; }).join("") + '</td><td>' +
+      (ed ? '<select class="mpsel ' + (/efectivo/i.test(o.pago) ? "ef" : "dg") + '" data-id="' + esc(o.id) + '">' + PAGOS_AR().concat(PAGOS_AR().includes(o.pago) ? [] : [o.pago]).map(pg => '<option' + (pg === o.pago ? " selected" : "") + '>' + esc(pg) + '</option>').join("") + '</select>' : '<span class="mp ' + (/efectivo/i.test(o.pago) ? "ef" : "dg") + '">' + esc(o.pago) + '</span>') + '</td><td><b>' + usd(o.total) + '</b></td>' +
+      (ac ? '<td>' + (ed && PERM("borrar") ? '<button class="btn gh sm" data-a="vAnular" data-id="' + esc(o.id) + '" title="Anular venta">🗑</button>' : '') + '</td>' : '') + '</tr>'; }).join("") +
+    '</tbody><tfoot><tr><td></td><td colspan="2">' + Object.entries(by).map(([k, v]) => esc(k) + ' ' + usd(v)).join(" · ") + '</td><td>' + usd(tot) + '</td>' + (ac ? '<td></td>' : '') + '</tr></tfoot></table>' +
+    '<details class="trtk"><summary class="small">📦 Resumen por producto (' + uni + ' unidades)</summary><table class="trt"><thead><tr><th>Código</th><th>Producto</th><th>Cant.</th><th>Precio</th><th>Total</th></tr></thead><tbody>' +
+    L.map(x => '<tr><td><span class="cod">' + esc(x.cod || "—") + '</span></td><td>' + esc(x.n) + '</td><td>' + x.q + '</td><td>' + usd(x.p) + '</td><td><b>' + usd(r2(x.q * x.p)) + '</b></td></tr>').join("") +
+    '</tbody><tfoot><tr><td></td><td>Total</td><td>' + uni + '</td><td></td><td>' + usd(tot) + '</td></tr></tfoot></table></details></div>';
+}
+document.addEventListener("change", async e => { const t = e.target; if (!t.classList || !t.classList.contains("mpsel")) return;
+  const o = O.find(x => x.id === t.dataset.id); if (!o) return;
+  if (!confirm("¿Cambiar el medio de pago de " + o.id + " (" + usd(o.total) + ")?\n" + o.pago + " → " + t.value)) { t.value = o.pago; return; }
+  if (await run("sale_pay", {id:o.id, pago:t.value}, "Medio de pago corregido")) panel(); else t.value = o.pago; });
+
+/* ============ PRECIOS (cajeros): editar precio y stock si la dueña lo habilitó ============ */
 function vStock(){
-  const q = VQ.trim().toLowerCase(), l = P.filter(p => p.activo !== false && (!q || (pname(p) + " " + (p.codigo || "")).toLowerCase().includes(q)));
-  $("sec").innerHTML = '<h2 class="sect">Precios y stock</h2><div class="box"><input id="sq" placeholder="🔎 Buscá un producto…" value="' + esc(VQ) + '">' + l.slice(0, 80).map(p => '<div class="ln"><div>' + esc(p.emoji || "📦") + ' ' + esc(pname(p)) + '</div><b>' + usd(p.precio) + '</b><span class="' + (p.stock <= (p.minimo || 0) ? "neg" : "small") + '">Stock ' + p.stock + '</span></div>').join("") + '</div>';
+  const q = VQ.trim().toLowerCase(), qn = /^\d+$/.test(q) ? String(+q) : null, ex = qn && P.some(p => /^\d+$/.test(String(p.codigo || "")) && String(+p.codigo) === qn);
+  const l = P.filter(p => p.activo !== false && (ex ? String(+p.codigo) === qn : !q || (pname(p) + " " + (p.codigo || "")).toLowerCase().includes(q))).sort((a, b) => String(a.codigo || "").localeCompare(String(b.codigo || ""), "es", {numeric:true}));
+  const pp = PERM("precios"), ps = PERM("stock");
+  $("sec").innerHTML = '<h2 class="sect">Precios y stock</h2><div class="box"><input id="sq" placeholder="🔎 Buscá por nombre o código (0001), o escaneá" value="' + esc(VQ) + '">' + (pp || ps ? '<p class="small">' + [pp ? "Podés cambiar precios" : "", ps ? "cargar stock" : ""].filter(Boolean).join(" y ") + '. Todo queda registrado.</p>' : '') +
+    l.slice(0, 80).map(p => '<div class="ln stk"><div><span class="cod">' + esc(p.codigo || "") + '</span> ' + esc(p.emoji || "📦") + ' ' + esc(pname(p)) + '</div>' +
+      (pp ? '<span class="prc">$<input type="number" min="1" step="1" inputmode="numeric" value="' + p.precio + '" data-pid="' + p.id + '" class="pin"><button class="btn gh sm" data-a="pSet" data-id="' + p.id + '">Guardar</button></span>' : '<b>' + usd(p.precio) + '</b>') +
+      '<span class="' + (p.stock <= (p.minimo || 0) ? "neg" : "small") + '">Stock ' + p.stock + '</span>' + (ps ? '<span><button class="btn gh sm" data-a="stk" data-id="' + p.id + '" data-d="-1">−</button> <button class="btn gh sm" data-a="stk" data-id="' + p.id + '" data-d="1">+</button> <button class="btn gh sm" data-a="stk" data-id="' + p.id + '" data-d="10">+10</button></span>' : '') + '</div>').join("") + '</div>';
 }
+
+/* ============ APERTURA: se ve el arqueo que dejó el turno anterior y se cuenta para validar ============ */
+let ARQO = {};
+const arqOTot = () => r2(BILLETES.reduce((a, b) => a + b * Math.max(0, Math.floor(+ARQO[b] || 0)), 0) + Math.max(0, +ARQO.monedas || 0));
+const arqOTocado = () => Object.keys(ARQO).some(k => ARQO[k] !== "" && ARQO[k] != null);
+function openBox(){
+  const u = ULT, q = u ? u.queda : QUEDO, prev = u && !u.retiro && u.arqueo && Object.keys(u.arqueo).length ? u.arqueo : null;
+  let txt = 'Contá la plata de la caja billete por billete.';
+  if (u) { const pp = u.por_pago || {}, dg = Object.entries(pp).filter(([k]) => !/efectivo/i.test(k));
+    txt = '<b>' + esc(u.nombre) + '</b> cerró a las ' + hhmm(u.fin) + (esDueno() && u.ventas !== undefined ? ': vendió <b>' + usd(u.ventas) + '</b> → efectivo ' + usd(u.cobros_efectivo) + dg.map(([k, v]) => ' · ' + esc(k) + ' ' + usd(v)).join("") : '') + '.<br>Dejó <b>' + usd(q) + '</b> en la caja' + (prev ? ' y anotó estos billetes. Contá vos y fijate que coincida.' : '. Contá la caja y fijate que coincida.'); }
+  const fila = (b, lab) => { const d = prev ? (b === "monedas" ? +prev.monedas || 0 : (+prev[b] || 0)) : null, v = ARQO[b], dv = v === undefined || v === "" ? null : (b === "monedas" ? +v : +v) - (d || 0);
+    return '<tr><td><span class="bill' + (b === "monedas" ? " mon" : "") + '">' + lab + '</span></td>' + (prev ? '<td class="dj">' + (b === "monedas" ? usd(d) : d) + '</td>' : '') + '<td><input class="aqo" data-b="' + b + '" type="number" min="0" step="1" inputmode="numeric" value="' + (v || "") + '" placeholder="' + (b === "monedas" ? "$" : "0") + '"></td>' + (prev ? '<td id="aqod' + b + '">' + difCel(dv, b) + '</td>' : '') + '</tr>'; };
+  return '<div class="box opn"><h3>☀️ Abrir caja</h3><p class="small" style="margin-top:0">' + txt + '</p>' +
+    '<table class="arq"><thead><tr><th>Billete</th>' + (prev ? '<th>Dejó ' + esc(u.nombre.split(" ")[0]) + '</th>' : '') + '<th>Contás vos</th>' + (prev ? '<th>Diferencia</th>' : '') + '</tr></thead><tbody>' + BILLETES.map(b => fila(b, usd(b))).join("") + fila("monedas", "Monedas") + '</tbody>' +
+    '<tfoot><tr><td>Total</td>' + (prev ? '<td>' + usd(q) + '</td>' : '') + '<td id="aqot">' + usd(arqOTot()) + '</td>' + (prev ? '<td></td>' : '') + '</tr></tfoot></table>' +
+    (prev ? '<button class="btn gh sm" data-a="aqoIgual" style="margin-top:8px">✅ Conté y está igual a lo que dejó</button>' : '') +
+    '<div class="f t" style="margin-top:12px"><div class="ln"><div>Dejó en caja</div><b>' + usd(q) + '</b></div><div class="ln"><div>Contaste</div><b id="aqoc">' + (arqOTocado() ? usd(arqOTot()) : "—") + '</b></div><div class="ln dif"><div><b>Diferencia</b></div><b id="aqodf">—</b></div>' +
+    (esDueno() ? '<label class="small">Te llevás (retiro)<input id="tfr" type="number" inputmode="numeric" step="1" min="0" placeholder="0"></label>' : '') +
+    '<div class="ln cs big"><div>Arranca el turno con</div><b id="tfq">' + usd(arqOTocado() ? arqOTot() : q || 0) + '</b></div><button class="btn" data-a="tOpen">Abrir turno de ' + esc(esDueno() ? "la dueña" : ME.nombre) + '</button></div></div>';
+}
+function difCel(dv, b){ if (dv === null || dv === 0) return dv === 0 ? '<span class="pos">✓</span>' : ''; return '<span class="neg">' + (dv > 0 ? "+" : "") + (b === "monedas" ? usd(dv) : dv) + '</span>'; }
+function openUpd(){
+  if (!$("aqot")) return;
+  const u = ULT, q = u ? u.queda : QUEDO, prev = u && !u.retiro && u.arqueo && Object.keys(u.arqueo).length ? u.arqueo : null, t = arqOTot(), toc = arqOTocado();
+  $("aqot").textContent = usd(t); $("aqoc").textContent = toc ? usd(t) : "—";
+  if (prev) [...BILLETES, "monedas"].forEach(b => { const e = $("aqod" + b); if (!e) return; const v = ARQO[b]; e.innerHTML = v === undefined || v === "" ? "" : difCel((+v) - (b === "monedas" ? +prev.monedas || 0 : +prev[b] || 0), b); });
+  const d = $("aqodf"); if (!toc) { d.textContent = "Contá la caja"; d.className = "small"; } else { const x = r2(t - q); d.textContent = x === 0 ? "✅ Coincide" : (x > 0 ? "Sobran " : "Faltan ") + usd(Math.abs(x)); d.className = x < 0 ? "neg" : "pos"; }
+  const rr = Math.max(0, parseFloat(($("tfr") || {}).value) || 0), base = toc ? t : q, f = $("tfq"); f.textContent = usd(r2(base - rr)); f.className = base - rr < 0 ? "neg" : "";
+}
+document.addEventListener("input", e => { const t = e.target; if (t.classList && t.classList.contains("aqo")) { ARQO[t.dataset.b] = t.value; openUpd(); } else if (t.id === "tfr") openUpd(); });
+
 function usersBox(){
   if (!esDueno() || C.mod_turnos !== "SI") return "";
   return '<div class="box"><h3>Usuarios de caja</h3><p class="small" style="margin-top:0">Cada persona entra al panel con su PIN y solo ve Vender, su turno y los precios. Vos entrás con la clave del dueño y ves todo.</p>' +
     (US.length ? US.map(u => '<div class="ln"><div><b>' + esc(u.nombre) + '</b> <span class="small">' + (u.activo ? "Activo" : "Desactivado") + '</span></div><button class="btn gh sm" data-a="uEdit" data-id="' + u.id + '">Cambiar PIN</button><button class="btn gh sm" data-a="uTog" data-id="' + u.id + '">' + (u.activo ? "Desactivar" : "Activar") + '</button></div>').join("") : '<p class="small">Todavía no hay usuarios.</p>') +
+    '<h4 class="trh">Qué pueden hacer los cajeros</h4><p class="small" style="margin-top:0">Siempre pueden vender, cambiar el medio de pago de sus ventas, registrar pagos a proveedores y cerrar su caja. No pueden retirar plata.</p>' + [["pe_b","perm_borrar","Anular ventas cobradas (vuelve el stock)"],["pe_p","perm_precios","Cambiar precios"],["pe_s","perm_stock","Cargar y ajustar stock"]].map(([id, k, t]) => '<label class="small sw"><input type="checkbox" id="' + id + '"' + (C[k] === "SI" ? " checked" : "") + '> ' + t + '</label>').join("") + '<button class="btn gh" data-a="permSave" style="margin:6px 0 14px">Guardar permisos</button>' +
     '<div class="f t"><label class="small">Nombre<input id="un" maxlength="40" placeholder="Ej. Laura (mañana)"></label><label class="small">PIN (4 a 8 números)<input id="up" inputmode="numeric" maxlength="8"></label><button class="btn" data-a="uAdd">Agregar usuario</button></div></div>';
 }
 Object.assign(A, {
@@ -1093,13 +1156,21 @@ Object.assign(A, {
   vCobrar: async el => { if (!VC.length) return; const t = vTot(); if (/efectivo/i.test(VP) && VREC !== "" && parseFloat(VREC) < t) { toast("Falta plata: paga con menos que el total"); return; }
     el.disabled = true; const j = await run("sale", {items:VC.map(l => ({id:l.id, q:l.q})), pago:VP});
     if (j) { const vu = /efectivo/i.test(VP) && VREC !== "" ? r2(parseFloat(VREC) - t) : null; VC = []; VREC = ""; VQ = ""; vVen(); toast("Venta cobrada · " + usd(t) + (vu ? " · Vuelto " + usd(vu) : "")); } else el.disabled = false; },
-  tOpen: async () => { const v = $("tf").value.trim(), rr = Math.max(0, parseFloat(($("tfr") || {}).value) || 0); if (v !== "" && rr > parseFloat(v)) { toast("No te podés llevar más de lo que hay"); return; }
-    if (await run("shift_open", {fondo:v === "" ? "" : Math.max(0, parseFloat(v) || 0), retiro:rr}, "Turno abierto" + (rr ? " · retiro de " + usd(rr) + " registrado" : ""))) { tab = "ven"; panel(); } },
+  tOpen: async () => { const u = ULT, q = u ? u.queda : QUEDO, toc = arqOTocado(), tot = toc ? arqOTot() : q, rr = Math.max(0, parseFloat(($("tfr") || {}).value) || 0);
+    if (!toc && !confirm("No contaste la caja billete por billete.\n¿Abrir igual con " + usd(q) + "?")) return;
+    if (toc && r2(tot - q) !== 0 && !confirm("Contaste " + usd(tot) + " y debería haber " + usd(q) + " (" + (tot < q ? "faltan " : "sobran ") + usd(Math.abs(r2(tot - q))) + ").\n¿Abrir igual? Queda registrado.")) return;
+    if (rr > tot) { toast("No te podés llevar más de lo que hay"); return; }
+    const a = {}; if (toc) Object.keys(ARQO).forEach(k => a[k] = +ARQO[k] || 0);
+    if (await run("shift_open", toc ? {arqueo:a, retiro:rr} : {fondo:"", retiro:rr}, "Turno abierto" + (rr ? " · retiro de " + usd(rr) + " registrado" : ""))) { ARQO = {}; tab = "ven"; panel(); } },
   cRetE: async () => { const m = parseFloat($("rem").value); if (!(m > 0)) { toast("Escribí el monto"); return; } if (await run("cash_move", {mov:{tipo:"retiro_efectivo", monto:m, nota:"Retiro de la dueña"}}, "Retiro registrado")) vCajaT(); },
   cRetD: async () => { const m = parseFloat($("rdv").value); if (!(m > 0)) { toast("Escribí el monto"); return; } if (await run("cash_move", {mov:{tipo:"retiro_digital", medio:$("rdm").value, monto:m}}, "Retiro registrado")) vCajaT(); },
-  tExp: async () => { const m = parseFloat($("tgm").value); if (!(m > 0)) { toast("Escribí el monto"); return; } if (await run("shift_expense", {gasto:{monto:m, descripcion:$("tgd").value || "Salida de caja", categoria:"Mercadería"}}, "Salida registrada")) (tab === "cja" ? vCajaT : vTur)(); },
+  tExp: async () => { const m = parseFloat($("tgm").value); if (!(m > 0)) { toast("Escribí el monto"); return; } const pv = $("tgp") ? $("tgp").value : ""; if (await run("shift_expense", {gasto:{monto:m, descripcion:$("tgd").value || (pv ? "Pago a " + pv : "Pago con plata de la caja"), categoria:pv ? "Mercadería" : "Otros", proveedor:pv}}, "Pago registrado")) (tab === "cja" ? vCajaT : vTur)(); },
+  vAnular: async el => { const o = O.find(x => x.id === el.dataset.id); if (!o) return; const mt = prompt("¿Anular la venta " + o.id + " de " + usd(o.total) + " (" + o.pago + ")?\nEl stock vuelve al inventario y queda registrado.\n\nMotivo:"); if (mt === null) return; if (await run("sale_del", {id:o.id, motivo:mt}, "Venta anulada")) panel(); },
+  aqoIgual: () => { const u = ULT; if (!u || !u.arqueo) return; ARQO = {}; [...BILLETES, "monedas"].forEach(b => ARQO[b] = String(u.arqueo[b] || 0)); const sc = window.scrollY; panel(); window.scrollTo(0, sc); },
+  pSet: async el => { const i = document.querySelector('.pin[data-pid="' + el.dataset.id + '"]'), v = parseFloat(i.value); if (!(v > 0)) { toast("Precio inválido"); return; } if (await run("price_set", {id:+el.dataset.id, precio:v}, "Precio actualizado")) vStock(); },
+  permSave: async () => { if (await run("config_save", {config:Object.assign({}, C, {perm_borrar:$("pe_b").checked ? "SI" : "NO", perm_precios:$("pe_p").checked ? "SI" : "NO", perm_stock:$("pe_s").checked ? "SI" : "NO"})}, "Permisos guardados")) vAj(); },
   tClose: async () => { if ($("tc")) { const v = parseFloat($("tc").value); if (isNaN(v)) { toast("Escribí el efectivo contado"); return; } if (!confirm("¿Cerrar el turno de " + TURNO.nombre + "?")) return; if (await run("shift_close", {id:TURNO.id, contado:v, notas:$("tn").value}, "Turno cerrado")) { if (!esDueno()) A.logout(); else vTur(); } return; }
-    if (!Object.keys(ARQ).some(k => ARQ[k] !== "" && ARQ[k] != null)) { toast("Primero contá la caja en el arqueo"); return; } const t = arqTotal(), ret = Math.max(0, parseFloat($("tret").value) || 0); if (ret > t) { toast("No se puede retirar más de lo que hay"); return; } const x = r2(t - calcT(TURNO).esp); if (!confirm("¿Cerrar el turno de " + TURNO.nombre + "?\n\nContaste " + usd(t) + (x ? " (" + (x > 0 ? "sobran " : "faltan ") + usd(Math.abs(x)) + ")" : " (justo)") + "\nSe lleva la dueña " + usd(ret) + "\nQueda en caja " + usd(r2(t - ret)))) return; const a = {}; Object.keys(ARQ).forEach(k => a[k] = +ARQ[k] || 0); if (await run("shift_close", {id:TURNO.id, arqueo:a, retiro:ret, notas:$("tn").value}, "Turno cerrado")) { ARQ = {}; if (!esDueno()) A.logout(); else vCajaT(); } },
+    if (!Object.keys(ARQ).some(k => ARQ[k] !== "" && ARQ[k] != null)) { toast("Primero contá la caja en el arqueo"); return; } const t = arqTotal(), ret = Math.max(0, parseFloat(($("tret") || {}).value) || 0); if (ret > t) { toast("No se puede retirar más de lo que hay"); return; } const x = r2(t - calcT(TURNO).esp); if (!confirm("¿Cerrar el turno de " + TURNO.nombre + "?\n\nContaste " + usd(t) + (x ? " (" + (x > 0 ? "sobran " : "faltan ") + usd(Math.abs(x)) + ")" : " (justo)") + "\nSe lleva la dueña " + usd(ret) + "\nQueda en caja " + usd(r2(t - ret)))) return; const a = {}; Object.keys(ARQ).forEach(k => a[k] = +ARQ[k] || 0); if (await run("shift_close", {id:TURNO.id, arqueo:a, retiro:ret, notas:$("tn").value}, "Turno cerrado")) { ARQ = {}; if (!esDueno()) A.logout(); else vCajaT(); } },
   uAdd: async () => { if (await run("user_save", {usuario:{nombre:$("un").value, pin:$("up").value}}, "Usuario agregado")) vAj(); },
   uEdit: async el => { const u = US.find(x => x.id === +el.dataset.id), p = prompt("Nuevo PIN para " + u.nombre + " (4 a 8 números)"); if (p && await run("user_save", {usuario:{id:u.id, nombre:u.nombre, pin:p, activo:u.activo ? "SI" : "NO"}}, "PIN cambiado")) vAj(); },
   uTog: async el => { const u = US.find(x => x.id === +el.dataset.id); if (await run("user_save", {usuario:{id:u.id, nombre:u.nombre, activo:u.activo ? "NO" : "SI"}}, u.activo ? "Usuario desactivado" : "Usuario activado")) vAj(); }
