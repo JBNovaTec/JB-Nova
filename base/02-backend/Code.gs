@@ -107,6 +107,7 @@ function doPost(e) {
 
 // Acciones que puede hacer un cajero (el resto queda solo para el dueño)
 const CAJERO = ["load", "pulse", "sale", "shift_open", "shift_close", "shift_expense"];
+const HORA_REPORTE = 7; // hora del resumen diario por correo (lo instala la función instalarReportes)
 
 const ADMIN = {
   load: estado_,
@@ -298,6 +299,9 @@ const ADMIN = {
     };
     if (c.pais !== undefined) nuevo.pais = c.pais === "AR" ? "AR" : "VE";
     if (c.mod_turnos !== undefined) nuevo.mod_turnos = c.mod_turnos === "SI" ? "SI" : "NO";
+    if (c.reporte_email !== undefined) nuevo.reporte_email = txt_(c.reporte_email, 200);
+    if (c.wa_dueno !== undefined) nuevo.wa_dueno = String(c.wa_dueno || "").replace(/\D/g, "");
+    ["reporte_cierre", "reporte_diario"].forEach(function (k) { if (c[k] !== undefined) nuevo[k] = c[k] === "NO" ? "NO" : "SI"; });
     ["legal", "rif", "correo", "instagram", "tiktok", "lema", "ciudad", "color", "logo_url"].forEach(function (k) { if (c[k] !== undefined) nuevo[k] = txt_(c[k], 300); });
     ["mod_tienda", "mod_mayorista", "mod_credito", "mod_sabores"].forEach(function (k) { if (c[k] !== undefined) nuevo[k] = c[k] === "NO" ? "NO" : "SI"; });
     if (c.codigos) {
@@ -347,6 +351,17 @@ const ADMIN = {
     return estado_(r._yo);
   },
 
+  /* ---------- Reportes por correo (dueño) ---------- */
+  report_send: function (r) {
+    const to = destinoReporte_();
+    if (!to) throw new Error("Cargá el correo para reportes en Ajustes");
+    const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+    const dias = r.tipo === "semana" ? 7 : r.tipo === "ayer" ? 1 : 0;
+    const desde = new Date(hoy.getTime() - dias * 864e5), hasta = r.tipo === "ayer" ? hoy : new Date(hoy.getTime() + 864e5);
+    mailReporte_(desde, hasta, r.tipo === "semana" ? "Últimos 7 días" : r.tipo === "ayer" ? "Ayer" : "Hoy hasta ahora");
+    return {ok: true, enviado: to};
+  },
+
   /* ---------- Venta de mostrador ---------- */
   sale: function (r) { return Object.assign(venta_(r), estado_(r._yo)); },
 
@@ -379,9 +394,68 @@ const ADMIN = {
     const c = calcTurno_(t);
     Object.assign(t, {fin: new Date().toISOString(), ventas: c.ventas, cobros_efectivo: c.cash, gastos_efectivo: c.gef, efectivo_esperado: c.esperado, efectivo_contado: contado, diferencia: Math.round((contado - c.esperado) * 100) / 100, por_pago: JSON.stringify(c.porPago), cantidad: c.cantidad, notas: txt_(r.notas, 160), estado: "Cerrado"});
     escribir_("Turnos", t);
+    try { if (config_().reporte_cierre !== "NO") mailCierre_(t); } catch (e) { /* el cierre ya quedó guardado */ }
     return estado_(yo);
   }
 };
+
+/* ================= REPORTES ================= */
+function destinoReporte_() { const c = config_(); return String(c.reporte_email || c.correo || "").trim(); }
+function plata_(n) {
+  const c = config_(), v = Number(n || 0);
+  if (c.pais === "AR") return (v < 0 ? "-$" : "$") + Math.abs(v).toFixed(v % 1 ? 2 : 0).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return "$" + v.toFixed(2);
+}
+function hhmm_(iso) { return iso ? Utilities.formatDate(new Date(iso), Session.getScriptTimeZone(), "HH:mm") : ""; }
+function filaHtml_(a, b, fuerte) { return '<tr><td style="padding:6px 0;border-bottom:1px solid #eee">' + a + '</td><td style="padding:6px 0;border-bottom:1px solid #eee;text-align:right' + (fuerte ? ';font-weight:700' : '') + '">' + b + "</td></tr>"; }
+function cajaHtml_(titulo, cuerpo) {
+  const c = config_(), col = /^#[0-9a-f]{6}$/i.test(c.color || "") ? c.color : "#2563eb";
+  return '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#111"><div style="background:' + col + ';color:#fff;padding:18px 20px;border-radius:14px 14px 0 0"><div style="font-size:13px;opacity:.85">' + esc_(c.negocio) + ' · Novi</div><div style="font-size:22px;font-weight:700;margin-top:4px">' + titulo + '</div></div><div style="border:1px solid #e5e7eb;border-top:0;border-radius:0 0 14px 14px;padding:18px 20px">' + cuerpo + '<p style="font-size:11px;color:#888;margin-top:24px">Reporte automático de tu panel · JB NOVA Digital Solutions</p></div></div>';
+}
+function mailCierre_(t) {
+  const to = destinoReporte_(); if (!to) return;
+  let pp = {}; try { pp = JSON.parse(t.por_pago || "{}"); } catch (e) {}
+  const dif = Number(t.diferencia), est = dif === 0 ? "✅ Caja justa" : dif > 0 ? "Sobraron " + plata_(dif) : "⚠️ Faltaron " + plata_(-dif);
+  const cuerpo = '<p style="font-size:16px;margin:0 0 12px"><b>' + esc_(t.nombre) + '</b> cerró su turno (' + hhmm_(t.inicio) + ' a ' + hhmm_(t.fin) + ').</p><table style="width:100%;border-collapse:collapse;font-size:14px">' +
+    filaHtml_("Vendido", plata_(t.ventas), true) + filaHtml_("Cantidad de ventas", t.cantidad) +
+    Object.keys(pp).map(function (k) { return filaHtml_("&nbsp;&nbsp;" + esc_(k), plata_(pp[k])); }).join("") +
+    filaHtml_("Efectivo inicial", plata_(t.fondo)) + filaHtml_("Salidas de caja", plata_(t.gastos_efectivo)) + filaHtml_("Debería haber", plata_(t.efectivo_esperado)) + filaHtml_("Contó", plata_(t.efectivo_contado)) + filaHtml_("Resultado", est, true) + "</table>" + (t.notas ? '<p style="font-size:13px;color:#555">Nota del cajero: ' + esc_(t.notas) + "</p>" : "");
+  MailApp.sendEmail({to: to, subject: (dif < 0 ? "⚠️ " : "") + "Cierre de turno · " + t.nombre + " · " + plata_(t.ventas) + " · " + est.replace(/[✅⚠️]\s?/g, ""), htmlBody: cajaHtml_("Cierre de turno", cuerpo), name: "Novi · " + config_().negocio});
+}
+function mailReporte_(desde, hasta, titulo) {
+  const to = destinoReporte_(); if (!to) return;
+  const val = function (o) { return o.estado === "Pagado" || o.estado === "Entregado"; };
+  const L = leer_("Pedidos").map(pedidoObj_).filter(function (o) { const t = Date.parse(o.fecha_pago || o.fecha); return val(o) && t >= desde.getTime() && t < hasta.getTime(); });
+  const tot = L.reduce(function (a, o) { return a + o.total; }, 0), gan = L.reduce(function (a, o) { return a + o.items.reduce(function (x, i) { return x + (i.p - (i.c || 0)) * i.q; }, 0); }, 0);
+  const pp = {}, top = {}, caj = {};
+  L.forEach(function (o) { pp[o.pago] = (pp[o.pago] || 0) + o.total; if (o.usuario) caj[o.usuario] = (caj[o.usuario] || 0) + o.total; o.items.forEach(function (i) { top[i.n] = (top[i.n] || 0) + i.q; }); });
+  const T = leer_("Turnos").map(turnoObj_).filter(function (t) { return t.estado === "Cerrado" && Date.parse(t.inicio) >= desde.getTime() && Date.parse(t.inicio) < hasta.getTime(); });
+  const bajo = leer_("Productos").map(producto_).filter(function (p) { return p.activo && Number(p.stock) <= Number(p.minimo || 0); });
+  const G = leer_("Gastos").filter(function (g) { const f = String(g.fecha); return f >= Utilities.formatDate(desde, Session.getScriptTimeZone(), "yyyy-MM-dd") && f < Utilities.formatDate(hasta, Session.getScriptTimeZone(), "yyyy-MM-dd"); });
+  const tg = G.reduce(function (a, g) { return a + Number(g.monto); }, 0);
+  const ord = function (o) { return Object.keys(o).sort(function (a, b) { return o[b] - o[a]; }); };
+  const h3 = function (t) { return '<h3 style="font-size:15px;margin:20px 0 6px">' + t + "</h3>"; };
+  let cuerpo = '<table style="width:100%;border-collapse:collapse;font-size:14px">' + filaHtml_("Ventas", plata_(tot), true) + filaHtml_("Cantidad de ventas", L.length) + filaHtml_("Ticket promedio", plata_(L.length ? tot / L.length : 0)) + filaHtml_("Ganancia de mercadería", plata_(gan)) + filaHtml_("Gastos", plata_(tg)) + filaHtml_("Te queda", plata_(gan - tg), true) + "</table>";
+  if (L.length) cuerpo += h3("Por forma de pago") + '<table style="width:100%;border-collapse:collapse;font-size:14px">' + ord(pp).map(function (k) { return filaHtml_(esc_(k), plata_(pp[k])); }).join("") + "</table>";
+  if (T.length) cuerpo += h3("Turnos de caja") + '<table style="width:100%;border-collapse:collapse;font-size:14px">' + T.map(function (t) { return filaHtml_(esc_(t.nombre) + ' <span style="color:#888">' + hhmm_(t.inicio) + "–" + hhmm_(t.fin) + "</span>", plata_(t.ventas) + " · " + (t.diferencia === 0 ? "justo" : t.diferencia > 0 ? "sobró " + plata_(t.diferencia) : '<b style="color:#c00">faltó ' + plata_(-t.diferencia) + "</b>")); }).join("") + "</table>";
+  if (Object.keys(caj).length) cuerpo += h3("Por cajero") + '<table style="width:100%;border-collapse:collapse;font-size:14px">' + ord(caj).map(function (k) { return filaHtml_(esc_(k), plata_(caj[k])); }).join("") + "</table>";
+  if (Object.keys(top).length) cuerpo += h3("Lo más vendido") + '<table style="width:100%;border-collapse:collapse;font-size:14px">' + ord(top).slice(0, 8).map(function (k) { return filaHtml_(esc_(k), top[k] + " u."); }).join("") + "</table>";
+  cuerpo += h3(bajo.length ? "⚠️ Para reponer (" + bajo.length + ")" : "Stock") + (bajo.length ? '<table style="width:100%;border-collapse:collapse;font-size:14px">' + bajo.slice(0, 25).map(function (p) { return filaHtml_((p.codigo ? p.codigo + " · " : "") + esc_(p.nombre), Number(p.stock) <= 0 ? '<b style="color:#c00">sin stock</b>' : "quedan " + p.stock); }).join("") + "</table>" : '<p style="font-size:14px;margin:0">✅ Todo por encima del mínimo.</p>');
+  MailApp.sendEmail({to: to, subject: "Resumen · " + titulo + " · " + plata_(tot) + " · " + config_().negocio, htmlBody: cajaHtml_("Resumen · " + titulo, cuerpo), name: "Novi · " + config_().negocio});
+}
+// Resumen diario automático (lo dispara el activador que crea instalarReportes)
+function reporteDiario() {
+  if (config_().reporte_diario === "NO") return;
+  const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+  mailReporte_(new Date(hoy.getTime() - 864e5), hoy, "Ayer " + Utilities.formatDate(new Date(hoy.getTime() - 864e5), Session.getScriptTimeZone(), "dd/MM"));
+}
+// Ejecutar UNA vez desde el editor para activar el resumen diario por correo.
+function instalarReportes() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === "reporteDiario") ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger("reporteDiario").timeBased().everyDays(1).atHour(HORA_REPORTE).create();
+  MailApp.getRemainingDailyQuota();
+  return "Resumen diario activado a las " + HORA_REPORTE + " hs";
+}
 
 function turnoAbierto_() { return leer_("Turnos").filter(function (x) { return x.estado === "Abierto"; })[0] || null; }
 function calcTurno_(t) {
@@ -485,6 +559,10 @@ function carpetaFotos_() {
   return f;
 }
 function siguienteCodigo_(todos) {
+  if (config_().pais === "AR") { // Argentina: códigos numéricos de 4 dígitos (0001, 0002…)
+    const m = todos.reduce(function (a, x) { const c = String(x.codigo || ""); return /^\d{1,5}$/.test(c) ? Math.max(a, Number(c)) : a; }, 0) + 1;
+    return String(m).padStart(4, "0");
+  }
   const n = todos.reduce(function (m, x) { const k = /^P-(\d+)$/i.exec(String(x.codigo || "")); return k ? Math.max(m, Number(k[1])) : m; }, 0) + 1;
   return "P-" + String(n).padStart(3, "0");
 }
@@ -652,7 +730,7 @@ function producto_(r) {
 }
 function pedidoObj_(r) {
   let items = []; try { items = JSON.parse(r.items || "[]"); } catch (e) {}
-  return {id: r.id, fecha: r.fecha, cliente: r.cliente, telefono: r.telefono, entrega: r.entrega, direccion: r.direccion, pago: r.pago, items: items, total: Number(r.total), estado: r.estado, fecha_pago: r.fecha_pago, tipo: r.tipo, nota: r.nota, nota_url: r.nota_url, email: r.email, credito: String(r.credito).toUpperCase() === "SI", cuotas: Number(r.cuotas) || 0, abonado: Number(r.abonado) || 0, pagos: jsonArr_(r.pagos), venc: jsonArr_(r.venc)};
+  return {id: r.id, fecha: r.fecha, cliente: r.cliente, telefono: r.telefono, entrega: r.entrega, direccion: r.direccion, pago: r.pago, items: items, total: Number(r.total), estado: r.estado, fecha_pago: r.fecha_pago, tipo: r.tipo, nota: r.nota, nota_url: r.nota_url, email: r.email, credito: String(r.credito).toUpperCase() === "SI", cuotas: Number(r.cuotas) || 0, abonado: Number(r.abonado) || 0, pagos: jsonArr_(r.pagos), venc: jsonArr_(r.venc), usuario: r.usuario || "", turno: r.turno || ""};
 }
 function jsonArr_(s) {
   try { const a = JSON.parse(s || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; }
@@ -667,7 +745,8 @@ function config_() {
   return {negocio: c.negocio || "Tienda", intro: c.intro || "", titulo: c.titulo || "", tasa: Number(c.tasa) || 1, whatsapp: String(c.whatsapp || ""), entregas: lista(c.entregas), pagos: lista(c.pagos),
     rif: c.rif || "", correo: c.correo || "", instagram: c.instagram || "", sitio: c.sitio || "", legal: c.legal || "", tiktok: c.tiktok || "", lema: c.lema || "", ciudad: c.ciudad || "", color: c.color || "#0a86b8", logo_url: c.logo_url || "",
     mod_tienda: c.mod_tienda || "SI", mod_mayorista: c.mod_mayorista || "SI", mod_credito: c.mod_credito || "SI", mod_sabores: c.mod_sabores || "SI", notas_publicas: c.notas_publicas || "SI", min_mayor: Math.max(1, Number(c.min_mayor) || 5),
-    pais: c.pais === "AR" ? "AR" : "VE", mod_turnos: c.mod_turnos === "SI" ? "SI" : "NO"};
+    pais: c.pais === "AR" ? "AR" : "VE", mod_turnos: c.mod_turnos === "SI" ? "SI" : "NO",
+    reporte_email: c.reporte_email || "", wa_dueno: String(c.wa_dueno || ""), reporte_cierre: c.reporte_cierre || "SI", reporte_diario: c.reporte_diario || "SI"};
 }
 
 /* ================= UTILIDADES ================= */

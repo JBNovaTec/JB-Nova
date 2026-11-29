@@ -65,3 +65,12 @@ Cómo funciona:
 - Hay un solo turno abierto a la vez: el siguiente cajero no puede vender hasta que el anterior cierre.
 - El dueño ve todo: puede vender, cerrar cualquier turno y ver el historial de turnos con diferencias.
 - Demo: `demo-kiosco/` (Kiosco El Faro, datos inventados). PIN dueño 1234 · cajeros 1111, 2222, 3333.
+
+## Novi en el panel y reportes al dueño
+
+- Novi aparece solo para el **dueño** cuando la caja de mostrador está activa. Responde ventas, turnos, cierres con faltantes, cajeros, stock, precios por código, horarios pico, ganancia por producto y proyección del mes.
+- **Ajustes → Reportes de Novi:** cargar el Gmail del dueño y su WhatsApp.
+  - Correo al cerrar cada turno (automático).
+  - Resumen del día anterior todas las mañanas: en el editor de Apps Script ejecutar **una vez** `instalarReportes` y aceptar los permisos de Gmail (hora en `HORA_REPORTE`, 7 hs por defecto).
+  - A pedido desde Novi: "Mandar reporte" → correo (hoy, ayer o semana) o WhatsApp (abre el mensaje listo para enviar).
+- Si editás `01-web/novi-panel.js` o `novi-avatar.js`, volvé a copiarlos dentro de `index.html` entre `NOVI:INICIO` y `NOVI:FIN`.
