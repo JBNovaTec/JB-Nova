@@ -158,7 +158,8 @@ table.tb{border-collapse:collapse;width:100%;min-width:680px}
 .vgo{width:100%;font-size:18px;padding:15px}.vgo[disabled]{opacity:.45}
 .cod{font:700 12px ui-monospace,Menlo,monospace;letter-spacing:.06em;background:rgba(37,99,235,.1);color:var(--ac);padding:2px 6px;border-radius:6px;font-style:normal}
 .vban{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.35);border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:14px}
-.ln.usr{flex-wrap:wrap;gap:8px}.ubt{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.usr{border-bottom:1px solid var(--bd);padding:4px 0 10px}.usr .ln{border:0;flex-wrap:wrap;gap:8px}.upm{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.upm .chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--bd);border-radius:999px;font-size:13px;cursor:pointer;background:var(--sf2)}.upm .chip:has(input:checked){border-color:var(--ac);background:color-mix(in srgb,var(--ac) 18%,var(--sf2))}.ubt{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+label input[type=checkbox]{width:auto!important;flex:none;margin:0}
 .bgr{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
 .bc{background:var(--sf2);border:1px solid var(--bd);border-radius:10px;padding:7px 9px;display:flex;flex-direction:column;gap:3px}
 .bc.ok{border-color:#1e9e6a}.bc.bad{border-color:#e5484d}
@@ -225,7 +226,7 @@ const DEMO = !API_URL;
 const CREADOR = {nombre:"JB NOVA", logo:"jbnova.png", flotante:true};
 const jbHtml = () => '<div class="jbp"><div style="text-align:center"><img src="' + CREADOR.logo + '" alt="JB NOVA" style="max-height:64px;max-width:80%"><h2 style="margin:8px 0 2px">JB NOVA Digital Solutions</h2><p class="small" style="margin:0"><i>Tu negocio, ordenado y en línea.</i></p></div><h3>Quiénes somos</h3><p>Somos dos amigos que hemos trabajado juntos durante años en distintos proyectos, siempre con el sueño de crear algo propio. JB NOVA nace de esa experiencia y de las ganas de seguir aprendiendo. Ayudamos a negocios a ordenar su operación y a vender en línea, con soluciones simples, a su medida y con trato cercano.</p><h3>Qué hacemos</h3><ul><li>Tiendas en línea con panel de inventario, pedidos y caja.</li><li>Sistemas a medida en Google Sheets: inventario, ventas, créditos y clientes.</li><li>Automatización de reportes y tareas repetitivas.</li><li>Soporte y mejoras continuas después de la entrega.</li></ul><h3>Por qué elegirnos</h3><ul><li>Trato directo y respuesta rápida.</li><li>Cada solución se adapta a tu negocio.</li><li>Aprendemos y mejoramos contigo.</li></ul><a class="btn hi" style="display:block;text-align:center;text-decoration:none;padding:13px;margin-top:12px" target="_blank" rel="noopener" href="https://wa.me/584245760145?text=' + encodeURIComponent("Hola JB NOVA, vi su trabajo en la tienda de " + NEG.nombre + " y quiero más información.") + '">Escríbenos por WhatsApp</a><p class="small" style="text-align:center;margin-bottom:0">+58 424-5760145 · <a href="https://www.instagram.com/jbnova02" target="_blank" rel="noopener" style="color:var(--ac)">Instagram @jbnova02</a></p></div>';
 const jbImg = () => '<img class="jb" src="' + CREADOR.logo + '" alt="' + esc(CREADOR.nombre) + '">';
-const LSK = "jbnova_kiosco_demo_202611291227", PINK = "jbn_pin_s";
+const LSK = "jbnova_kiosco_demo_202611291228", PINK = "jbn_pin_s";
 const ESTADOS = ["Pendiente", "Crédito", "Pagado", "Entregado", "Cancelado"];
 const BADGE = {Pendiente:"pd", "Crédito":"cr", Pagado:"pg", Entregado:"en", Cancelado:"ca"};
 const GASTOS = ["Mercadería", "Delivery / envíos", "Publicidad", "Local / servicios", "Sueldos", "Otros"];
@@ -333,7 +334,7 @@ function seedKiosco(){
     ["Café en vaso","Cafetería","☕",500,1500,999],["Medialuna","Cafetería","🥐",350,800,40],["Sándwich de miga x2","Cafetería","🥪",1500,2800,12]];
   const products = K.map((k, i) => ({id:i + 1, nombre:k[0], categoria:k[1], emoji:k[2], imagenes:"", descripcion:"", especificaciones:"", marca:"", costo:k[3], precio:k[4], bcv:0, mayor:0, stock:k[5], minimo:k[5] > 100 ? 50 : 6, activo:true, proximo:false, codigo:String(i + 1).padStart(4, "0"), sabor:""}));
   products.find(p => p.nombre.startsWith("Pilas")).stock = 3;
-  const users = [{id:1, nombre:"Laura (mañana)", pin:"1111", rol:"cajero", activo:true}, {id:2, nombre:"Martín (tarde)", pin:"2222", rol:"cajero", activo:true}, {id:3, nombre:"Sofi (noche)", pin:"3333", rol:"cajero", activo:true}];
+  const users = [{id:1, nombre:"Laura (mañana)", pin:"1111", rol:"cajero", activo:true, perm:{}}, {id:2, nombre:"Martín (tarde)", pin:"2222", rol:"cajero", activo:true, perm:{}}, {id:3, nombre:"Sofi (noche)", pin:"3333", rol:"cajero", activo:true, perm:{}}];
   const pagos = ["Efectivo","Mercado Pago","Transferencia","Débito"], orders = [], expenses = [], turnos = [];
   let seed = 7, vn = 0; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const quietos = [products.length - 4, products.length - 5];
@@ -390,7 +391,7 @@ function snap(){
   const ab = dTurno(), yo = DYO;
   if (yo.rol !== "dueno") { const mio = ab && String(ab.usuario) === String(yo.id) ? ab : null;
     return {ok:true, yo, config:D.config, products:D.products.map(p => { const c = Object.assign({}, p); delete c.costo; return c; }), turno:ab, orders:mio ? D.orders.filter(o => o.turno === mio.id) : [], expenses:mio ? D.expenses.filter(g => g.turno === mio.id) : [], movimientos:mio ? (D.movs || []).filter(m => m.turno === mio.id) : [], quedo:dQuedo(), ultimo:dUlt(true), proveedores:(D.provs || []).map(p => ({id:p.id, nombre:p.nombre})), turnos:[], usuarios:[], cierres:[], codigos:[], clientes:[]}; }
-  return {ok:true, yo, turno:ab, turnos:D.turnos || [], movimientos:D.movs || [], quedo:dQuedo(), ultimo:dUlt(false), proveedores:D.provs || [], usuarios:(D.users || []).map(u => ({id:u.id, nombre:u.nombre, rol:u.rol, activo:u.activo})), config:D.config, products:D.products, orders:D.orders, expenses:D.expenses, cierres:D.cierres, codigos:D.codigos, clientes:D.clientes || []};
+  return {ok:true, yo, turno:ab, turnos:D.turnos || [], movimientos:D.movs || [], quedo:dQuedo(), ultimo:dUlt(false), proveedores:D.provs || [], usuarios:(D.users || []).map(u => ({id:u.id, nombre:u.nombre, rol:u.rol, activo:u.activo, perm:Object.assign({}, u.perm)})), config:D.config, products:D.products, orders:D.orders, expenses:D.expenses, cierres:D.cierres, codigos:D.codigos, clientes:D.clientes || []};
 }
 const cliMay = c => (D.codigos || []).find(x => x.codigo.toUpperCase() === String(c || "").trim().toUpperCase());
 function cl(s, n){ return String(s == null ? "" : s).trim().slice(0, n); }
@@ -411,9 +412,9 @@ function local(b){
     D.orders.push({id, fecha:new Date().toISOString(), cliente:cl(b.cliente,80), telefono:cl(b.telefono,30), entrega:cl(b.entrega,40), direccion:cl(b.direccion,160), pago:cl(b.pago,40), tipo:cm ? "Mayorista" : (isBs(b.pago) ? "Detal · Bs (BCV)" : "Detal · Divisas"), items, total:tot(items), estado:"Pendiente", fecha_pago:""});
     dsave(); return {ok:true, id, items, total:tot(items), tipo:D.orders[D.orders.length-1].tipo, fecha:D.orders[D.orders.length-1].fecha, config:D.config};
   }
-  { const u = (D.users || []).find(x => x.pin === b.pin && x.activo); if (b.pin === D.pin) DYO = {id:"dueno", nombre:"Dueño", rol:"dueno"}; else if (u) DYO = {id:String(u.id), nombre:u.nombre, rol:"cajero"}; else throw new Error("PIN incorrecto"); }
+  { const u = (D.users || []).find(x => x.pin === b.pin && x.activo); if (b.pin === D.pin) DYO = {id:"dueno", nombre:"Dueño", rol:"dueno"}; else if (u) DYO = {id:String(u.id), nombre:u.nombre, rol:"cajero", perm:Object.assign({}, u.perm)}; else throw new Error("PIN incorrecto"); }
   if (DYO.rol !== "dueno" && !["load","pulse","sale","shift_open","shift_close","shift_expense","sale_pay","sale_del","price_set","stock_adjust"].includes(a)) throw new Error("Tu usuario no tiene permiso para esto. Pedíselo al dueño.");
-  if (DYO.rol !== "dueno" && ({sale_del:"perm_borrar", price_set:"perm_precios", stock_adjust:"perm_stock"})[a] && D.config[({sale_del:"perm_borrar", price_set:"perm_precios", stock_adjust:"perm_stock"})[a]] !== "SI") throw new Error("Tu usuario no tiene permiso para esto. Pedíselo al dueño.");
+  if (DYO.rol !== "dueno" && ({sale_del:"borrar", price_set:"precios", stock_adjust:"stock"})[a] && !(DYO.perm || {})[({sale_del:"borrar", price_set:"precios", stock_adjust:"stock"})[a]]) throw new Error("Tu usuario no tiene permiso para esto. Pedíselo al dueño.");
   if (a === "pulse") { dsync(); const l = D.orders.slice().sort((x, y) => Date.parse(y.fecha) - Date.parse(x.fecha))[0]; return {ok:true, ult:l ? l.id : "", t:l ? Date.parse(l.fecha) : 0}; }
   if (a === "load") { dsync(); return snap(); }
   if (a === "order_del") {
@@ -481,8 +482,8 @@ function local(b){
   if (a === "user_save") { D.users = D.users || []; const u = b.usuario || {}, nombre = cl(u.nombre, 40), pn = String(u.pin || "").trim();
     if (!nombre) throw new Error("Escribí el nombre");
     if (pn) { if (!/^\d{4,8}$/.test(pn)) throw new Error("El PIN debe tener de 4 a 8 números"); if (pn === D.pin || D.users.some(x => x.pin === pn && x.id !== u.id)) throw new Error("Ese PIN ya lo usa otra persona"); }
-    if (u.id) { const ex = D.users.find(x => x.id === u.id); ex.nombre = nombre; if (pn) ex.pin = pn; ex.activo = u.activo !== "NO"; }
-    else { if (!pn) throw new Error("Poné un PIN para el usuario"); D.users.push({id:Math.max(0, ...D.users.map(x => x.id)) + 1, nombre, pin:pn, rol:"cajero", activo:true}); }
+    if (u.id) { const ex = D.users.find(x => x.id === u.id); ex.nombre = nombre; if (pn) ex.pin = pn; ex.activo = u.activo !== "NO"; if (u.perm) ex.perm = Object.assign({}, ex.perm, u.perm); }
+    else { if (!pn) throw new Error("Poné un PIN para el usuario"); D.users.push({id:Math.max(0, ...D.users.map(x => x.id)) + 1, nombre, pin:pn, rol:"cajero", activo:true, perm:{}}); }
     dsave(); return snap(); }
   if (a === "user_del") { D.users = (D.users || []).filter(x => x.id !== +b.id); dsave(); return snap(); }
   if (a === "shift_open") { D.turnos = D.turnos || []; D.movs = D.movs || []; const ab = dTurno();
@@ -1089,7 +1090,7 @@ function cajaUpd(){
 }
 document.addEventListener("input", e => { const t = e.target; if (t.classList && t.classList.contains("aq")) { ARQ[t.dataset.b] = t.value; cajaUpd(); } else if (t.id === "tret") cajaUpd(); });
 /* ============ MI TURNO / TURNOS: mismo panel para todos; la dueña ve todo y retira saldos ============ */
-const PERM = k => esDueno() || C["perm_" + k] === "SI";
+const PERM = k => esDueno() || !!(ME.perm && ME.perm[k]);
 const puedeEditarVenta = o => o.tipo === "Mostrador" && (esDueno() || (TURNO && o.turno === TURNO.id && turnoMio()));
 const PAGOS_AR = () => (C.pagos && C.pagos.length ? C.pagos : ["Efectivo", "Mercado Pago", "Transferencia", "Débito"]);
 function gastoBox(){
@@ -1143,6 +1144,9 @@ function detTurno(t, acciones){
     L.map(x => '<tr><td><span class="cod">' + esc(x.cod || "—") + '</span></td><td>' + esc(x.n) + '</td><td>' + x.q + '</td><td>' + usd(x.p) + '</td><td><b>' + usd(r2(x.q * x.p)) + '</b></td></tr>').join("") +
     '</tbody><tfoot><tr><td></td><td>Total</td><td>' + uni + '</td><td></td><td>' + usd(tot) + '</td></tr></tfoot></table></details></div>';
 }
+document.addEventListener("change", async e => { const t = e.target; if (!t.classList || !t.classList.contains("uperm")) return;
+  const u = US.find(x => x.id === +t.dataset.id); if (!u) return; const pm = Object.assign({}, u.perm, {[t.dataset.k]:t.checked});
+  if (!(await run("user_save", {usuario:{id:u.id, nombre:u.nombre, activo:u.activo ? "SI" : "NO", perm:pm}}, (t.checked ? "Permiso dado a " : "Permiso quitado a ") + u.nombre))) t.checked = !t.checked; });
 document.addEventListener("change", async e => { const t = e.target; if (!t.classList || !t.classList.contains("mpsel")) return;
   const o = O.find(x => x.id === t.dataset.id); if (!o) return;
   if (!confirm("¿Cambiar el medio de pago de " + o.id + " (" + usd(o.total) + ")?\n" + o.pago + " → " + t.value)) { t.value = o.pago; return; }
@@ -1193,8 +1197,9 @@ let UED = null;
 function usersBox(){
   if (!esDueno() || C.mod_turnos !== "SI") return "";
   return '<div class="box"><h3>Usuarios de caja</h3><p class="small" style="margin-top:0">Cada persona entra al panel con su PIN y solo ve Vender, su turno y los precios. Vos entrás con la clave del dueño y ves todo.</p>' +
-    (US.length ? US.map(u => '<div class="ln usr"><div><b>' + esc(u.nombre) + '</b> <span class="small ' + (u.activo ? "pos" : "neg") + '">' + (u.activo ? "Activo" : "Desactivado") + '</span></div><span class="ubt"><button class="btn gh sm" data-a="uEdit" data-id="' + u.id + '">✏️ Editar</button><button class="btn gh sm" data-a="uTog" data-id="' + u.id + '">' + (u.activo ? "Desactivar" : "Activar") + '</button><button class="btn gh sm" data-a="uDel" data-id="' + u.id + '" title="Eliminar">🗑</button></span></div>').join("") : '<p class="small">Todavía no hay usuarios.</p>') +
-    '<h4 class="trh">Qué pueden hacer los cajeros</h4><p class="small" style="margin-top:0">Siempre pueden vender, cambiar el medio de pago de sus ventas, registrar pagos a proveedores y cerrar su caja. No pueden retirar plata.</p>' + [["pe_b","perm_borrar","Anular ventas cobradas (vuelve el stock)"],["pe_p","perm_precios","Cambiar precios"],["pe_s","perm_stock","Cargar y ajustar stock"]].map(([id, k, t]) => '<label class="small sw"><input type="checkbox" id="' + id + '"' + (C[k] === "SI" ? " checked" : "") + '> ' + t + '</label>').join("") + '<button class="btn gh" data-a="permSave" style="margin:6px 0 14px">Guardar permisos</button>' +
+    (US.length ? US.map(u => '<div class="usr"><div class="ln"><div><b>' + esc(u.nombre) + '</b> <span class="small ' + (u.activo ? "pos" : "neg") + '">' + (u.activo ? "Activo" : "Desactivado") + '</span></div><span class="ubt"><button class="btn gh sm" data-a="uEdit" data-id="' + u.id + '">✏️ Editar</button><button class="btn gh sm" data-a="uTog" data-id="' + u.id + '">' + (u.activo ? "Desactivar" : "Activar") + '</button><button class="btn gh sm" data-a="uDel" data-id="' + u.id + '" title="Eliminar">🗑</button></span></div>' +
+      '<div class="upm"><span class="small">Puede además:</span>' + [["borrar","Anular ventas"],["precios","Cambiar precios"],["stock","Cargar stock"]].map(([k, t]) => '<label class="chip"><input type="checkbox" class="uperm" data-id="' + u.id + '" data-k="' + k + '"' + (u.perm && u.perm[k] ? " checked" : "") + '> ' + t + '</label>').join("") + '</div></div>').join("") : '<p class="small">Todavía no hay usuarios.</p>') +
+    '<p class="small">Todos pueden vender, cambiar el medio de pago de sus ventas, registrar pagos a proveedores y cerrar su caja. Ninguno puede retirar plata.</p>' +
     (function () { const ue = US.find(x => x.id === UED); return '<h4 class="trh" id="uform">' + (ue ? '✏️ Editando a ' + esc(ue.nombre) : '➕ Agregar usuario') + '</h4><div class="f t"><label class="small">Nombre<input id="un" maxlength="40" placeholder="Ej. Laura (mañana)" value="' + (ue ? esc(ue.nombre) : '') + '"></label><label class="small">' + (ue ? 'PIN nuevo (dejalo vacío para no cambiarlo)' : 'PIN (4 a 8 números)') + '<input id="up" inputmode="numeric" maxlength="8"></label><button class="btn" data-a="uAdd">' + (ue ? 'Guardar cambios' : 'Agregar usuario') + '</button>' + (ue ? '<button class="btn gh" data-a="uCancel">Cancelar</button>' : '') + '</div></div>'; })();
 }
 Object.assign(A, {
@@ -1218,7 +1223,6 @@ Object.assign(A, {
   vAnular: async el => { const o = O.find(x => x.id === el.dataset.id); if (!o) return; const mt = prompt("¿Anular la venta " + o.id + " de " + usd(o.total) + " (" + o.pago + ")?\nEl stock vuelve al inventario y queda registrado.\n\nMotivo:"); if (mt === null) return; if (await run("sale_del", {id:o.id, motivo:mt}, "Venta anulada")) panel(); },
   aqoIgual: () => { const u = ULT; if (!u || !u.arqueo) return; ARQO = {}; [...BILLETES, "monedas"].forEach(b => ARQO[b] = String(u.arqueo[b] || 0)); openUpd(); document.querySelectorAll('.aqo').forEach(i => i.value = ARQO[i.dataset.b] === "0" ? "" : ARQO[i.dataset.b]); openUpd(); },
   pSet: async el => { const i = document.querySelector('.pin[data-pid="' + el.dataset.id + '"]'), v = parseFloat(i.value); if (!(v > 0)) { toast("Precio inválido"); return; } if (await run("price_set", {id:+el.dataset.id, precio:v}, "Precio actualizado")) vStock(); },
-  permSave: async () => { if (await run("config_save", {config:Object.assign({}, C, {perm_borrar:$("pe_b").checked ? "SI" : "NO", perm_precios:$("pe_p").checked ? "SI" : "NO", perm_stock:$("pe_s").checked ? "SI" : "NO"})}, "Permisos guardados")) vAj(); },
   tClose: async () => { if ($("tc")) { const v = parseFloat($("tc").value); if (isNaN(v)) { toast("Escribí el efectivo contado"); return; } if (!confirm("¿Cerrar el turno de " + TURNO.nombre + "?")) return; if (await run("shift_close", {id:TURNO.id, contado:v, notas:$("tn").value}, "Turno cerrado")) { if (!esDueno()) A.logout(); else vTur(); } return; }
     if (!Object.keys(ARQ).some(k => ARQ[k] !== "" && ARQ[k] != null)) { toast("Primero contá la caja en el arqueo"); return; } const t = arqTotal(), ret = Math.max(0, parseFloat(($("tret") || {}).value) || 0); if (ret > t) { toast("No se puede retirar más de lo que hay"); return; } const x = r2(t - calcT(TURNO).esp); if (!confirm("¿Cerrar el turno de " + TURNO.nombre + "?\n\nContaste " + usd(t) + (x ? " (" + (x > 0 ? "sobran " : "faltan ") + usd(Math.abs(x)) + ")" : " (justo)") + "\nSe lleva la dueña " + usd(ret) + "\nQueda en caja " + usd(r2(t - ret)))) return; const a = {}; Object.keys(ARQ).forEach(k => a[k] = +ARQ[k] || 0); if (await run("shift_close", {id:TURNO.id, arqueo:a, retiro:ret, notas:$("tn").value}, "Turno cerrado")) { ARQ = {}; if (!esDueno()) A.logout(); else vCajaT(); } },
   uAdd: async () => { const ue = US.find(x => x.id === UED); if (await run("user_save", {usuario:ue ? {id:ue.id, nombre:$("un").value, pin:$("up").value, activo:ue.activo ? "SI" : "NO"} : {nombre:$("un").value, pin:$("up").value}}, ue ? "Usuario actualizado" : "Usuario agregado")) { UED = null; vAj(); } },

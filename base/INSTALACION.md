@@ -94,6 +94,7 @@ Cómo funciona:
 
 - Al abrir caja se ve el arqueo (billete por billete) que dejó el turno anterior y se cuenta para validarlo.
 - Cajeros: venden, cambian el medio de pago de sus ventas (queda registrado), registran pagos a proveedores y cierran caja. No retiran plata.
-- Ajustes → Usuarios de caja → "Qué pueden hacer los cajeros": anular ventas, cambiar precios, cargar stock.
+- Ajustes → Usuarios de caja: cada cajero tiene sus propios permisos (anular ventas, cambiar precios, cargar stock). Se guardan en la hoja Usuarios (perm_borrar, perm_precios, perm_stock).
+- País, módulos (tienda, mayorista, crédito, sabores, turnos) y aviso de pedidos NO los ve la dueña: los configuramos nosotros en la hoja Configuración según el plan.
 - La dueña ve todo: ventas por turno, arqueos, correcciones (cambios de medio de pago, anulaciones) y cambios de precio.
-- Instalaciones existentes: correr `actualizarKiosco` (columna arqueo_ini).
+- Instalaciones existentes: correr `actualizarKiosco` (columnas arqueo_ini y permisos en Usuarios).

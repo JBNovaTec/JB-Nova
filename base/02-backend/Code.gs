@@ -29,7 +29,7 @@ const HOJAS = {
   Gastos: ["id", "fecha", "categoria", "descripcion", "monto", "pago", "usuario", "turno", "proveedor"],
   Cierres: ["fecha", "ventas", "gastos", "efectivo_esperado", "efectivo_contado", "diferencia", "notas", "fondo", "cobros_efectivo", "gastos_efectivo"],
   Config: ["clave", "valor"],
-  Usuarios: ["id", "nombre", "pin", "rol", "activo"],
+  Usuarios: ["id", "nombre", "pin", "rol", "activo", "perm_borrar", "perm_precios", "perm_stock"],
   Turnos: ["id", "usuario", "nombre", "inicio", "fin", "fondo", "ventas", "cobros_efectivo", "gastos_efectivo", "efectivo_esperado", "efectivo_contado", "diferencia", "por_pago", "cantidad", "notas", "estado", "retiros", "retiro", "queda", "arqueo", "contado_ini", "retiro_ini", "arqueo_ini"],
   Proveedores: ["id", "nombre", "rubro", "telefono", "dias", "notas", "activo"],
   Movimientos: ["id", "fecha", "tipo", "medio", "monto", "usuario", "turno", "nota"]
@@ -96,7 +96,7 @@ function doPost(e) {
     const yo = verificarPin_(req.pin); req._yo = yo;
     if (a === "order_del" || a === "product_del" || a === "credit_pay_del" || a === "cust_del") { if (!pinOk_(req.clave)) throw new Error("Clave incorrecta"); }
     if (yo.rol !== "dueno" && CAJERO.indexOf(a) < 0) throw new Error("Tu usuario no tiene permiso para esto. Pedíselo al dueño.");
-    if (yo.rol !== "dueno" && PERMISO[a] && config_()[PERMISO[a]] !== "SI") throw new Error("Tu usuario no tiene permiso para esto. Pedíselo al dueño.");
+    if (yo.rol !== "dueno" && PERMISO[a] && !yo.perm[PERMISO[a]]) throw new Error("Tu usuario no tiene permiso para esto. Pedíselo al dueño.");
     if (a === "pulse") return salida_(Object.assign({ok: true}, ultimoPedido_()));
     const fn = ADMIN[a];
     if (!fn) throw new Error("Acción desconocida");
@@ -111,7 +111,8 @@ function doPost(e) {
 // Acciones que puede hacer un cajero (el resto queda solo para el dueño)
 const CAJERO = ["load", "pulse", "sale", "shift_open", "shift_close", "shift_expense", "sale_pay", "sale_del", "price_set", "stock_adjust"];
 // Permisos que la dueña puede dar a los cajeros desde Ajustes
-const PERMISO = {sale_del: "perm_borrar", price_set: "perm_precios", stock_adjust: "perm_stock"};
+const PERMISO = {sale_del: "borrar", price_set: "precios", stock_adjust: "stock"};
+function permDe_(u) { return {borrar: u.perm_borrar === "SI", precios: u.perm_precios === "SI", stock: u.perm_stock === "SI"}; }
 const R2 = function (n) { return Math.round(Number(n || 0) * 100) / 100; };
 const HORA_REPORTE = 7; // hora del resumen diario por correo (lo instala la función instalarReportes)
 
@@ -347,10 +348,11 @@ const ADMIN = {
       const ex = todos.filter(function (x) { return Number(x.id) === Number(u.id); })[0];
       if (!ex) throw new Error("Usuario no encontrado");
       ex.nombre = nombre; if (pinN) ex.pin = pinN; ex.activo = u.activo === "NO" ? "NO" : "SI";
+      if (u.perm) ["borrar", "precios", "stock"].forEach(function (k) { if (u.perm[k] !== undefined) ex["perm_" + k] = u.perm[k] ? "SI" : "NO"; });
       escribir_("Usuarios", ex);
     } else {
       if (!pinN) throw new Error("Poné un PIN para el usuario");
-      agregar_("Usuarios", {id: todos.reduce(function (m, x) { return Math.max(m, Number(x.id) || 0); }, 0) + 1, nombre: nombre, pin: pinN, rol: "cajero", activo: "SI"});
+      agregar_("Usuarios", {id: todos.reduce(function (m, x) { return Math.max(m, Number(x.id) || 0); }, 0) + 1, nombre: nombre, pin: pinN, rol: "cajero", activo: "SI", perm_borrar: "NO", perm_precios: "NO", perm_stock: "NO"});
     }
     return estado_(r._yo);
   },
@@ -743,7 +745,7 @@ function estado_(yo) {
     turnos: hoja_("Turnos") ? leer_("Turnos").map(turnoObj_) : [],
     movimientos: movs_(), quedo: quedoEnCaja_(), ultimo: ultimoCierre_(),
     proveedores: hoja_("Proveedores") ? leer_("Proveedores").filter(function (p) { return p.activo !== "NO"; }).map(function (p) { return {id: Number(p.id), nombre: p.nombre, rubro: p.rubro || "", telefono: String(p.telefono || ""), dias: p.dias || "", notas: p.notas || ""}; }) : [],
-    usuarios: hoja_("Usuarios") ? leer_("Usuarios").map(function (u) { return {id: Number(u.id), nombre: u.nombre, rol: u.rol, activo: u.activo !== "NO"}; }) : [],
+    usuarios: hoja_("Usuarios") ? leer_("Usuarios").map(function (u) { return {id: Number(u.id), nombre: u.nombre, rol: u.rol, activo: u.activo !== "NO", perm: permDe_(u)}; }) : [],
     products: leer_("Productos").map(producto_),
     orders: leer_("Pedidos").map(pedidoObj_),
     expenses: leer_("Gastos").map(gastoObj_),
@@ -893,7 +895,7 @@ function verificarPin_(pin) {
   if (pinOk_(pin)) return {id: "dueno", nombre: "Dueño", rol: "dueno"};
   const p = String(pin || "");
   const u = p.length >= 4 && hoja_("Usuarios") ? leer_("Usuarios").filter(function (x) { return String(x.pin) === p && x.activo !== "NO"; })[0] : null;
-  if (u) return {id: String(u.id), nombre: u.nombre, rol: u.rol === "dueno" ? "dueno" : "cajero"};
+  if (u) return {id: String(u.id), nombre: u.nombre, rol: u.rol === "dueno" ? "dueno" : "cajero", perm: permDe_(u)};
   cache.put("fallos", String(fallos + 1), 600);
   throw new Error("PIN incorrecto");
 }
