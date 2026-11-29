@@ -30,10 +30,11 @@ const HOJAS = {
   Cierres: ["fecha", "ventas", "gastos", "efectivo_esperado", "efectivo_contado", "diferencia", "notas", "fondo", "cobros_efectivo", "gastos_efectivo"],
   Config: ["clave", "valor"],
   Usuarios: ["id", "nombre", "pin", "rol", "activo"],
-  Turnos: ["id", "usuario", "nombre", "inicio", "fin", "fondo", "ventas", "cobros_efectivo", "gastos_efectivo", "efectivo_esperado", "efectivo_contado", "diferencia", "por_pago", "cantidad", "notas", "estado"]
+  Turnos: ["id", "usuario", "nombre", "inicio", "fin", "fondo", "ventas", "cobros_efectivo", "gastos_efectivo", "efectivo_esperado", "efectivo_contado", "diferencia", "por_pago", "cantidad", "notas", "estado", "retiros", "retiro", "queda", "arqueo"],
+  Movimientos: ["id", "fecha", "tipo", "medio", "monto", "usuario", "turno", "nota"]
 };
 // Columnas que se guardan como texto (evita que Sheets convierta fechas o teléfonos)
-const TEXTO = ["sabor", "fecha", "fecha_pago", "telefono", "items", "imagenes", "descripcion", "especificaciones", "cliente", "direccion", "notas", "valor", "id_texto", "marca", "email", "nota_url", "codigo", "tipo", "nombre", "pagos", "venc", "credito", "usuario", "turno", "inicio", "fin", "por_pago", "pin", "rol", "estado"];
+const TEXTO = ["sabor", "fecha", "fecha_pago", "telefono", "items", "imagenes", "descripcion", "especificaciones", "cliente", "direccion", "notas", "valor", "id_texto", "marca", "email", "nota_url", "codigo", "tipo", "nombre", "pagos", "venc", "credito", "usuario", "turno", "inicio", "fin", "por_pago", "pin", "rol", "estado", "arqueo", "medio", "nota"];
 
 /* ================= SETUP ================= */
 function setup() {
@@ -107,6 +108,7 @@ function doPost(e) {
 
 // Acciones que puede hacer un cajero (el resto queda solo para el dueño)
 const CAJERO = ["load", "pulse", "sale", "shift_open", "shift_close", "shift_expense"];
+const R2 = function (n) { return Math.round(Number(n || 0) * 100) / 100; };
 const HORA_REPORTE = 7; // hora del resumen diario por correo (lo instala la función instalarReportes)
 
 const ADMIN = {
@@ -280,7 +282,9 @@ const ADMIN = {
     const e = r.expense, monto = Number(e.monto);
     if (!(monto > 0)) throw new Error("Monto inválido");
     if (!/^\d{4}-\d\d-\d\d$/.test(String(e.fecha))) throw new Error("Fecha inválida");
-    agregar_("Gastos", {id: Date.now(), fecha: e.fecha, categoria: txt_(e.categoria, 40), descripcion: txt_(e.descripcion, 160), monto: Math.round(monto * 100) / 100, pago: txt_(e.pago, 20) || "Efectivo"});
+    const pg = txt_(e.pago, 20) || "Efectivo", ab = /efectivo/i.test(pg) && config_().mod_turnos === "SI" && e.fecha === Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd") ? turnoAbierto_() : null;
+    // Si se pagó en efectivo con un turno abierto, la plata salió de la caja: se descuenta del arqueo de ese turno.
+    agregar_("Gastos", {id: Date.now(), fecha: e.fecha, categoria: txt_(e.categoria, 40), descripcion: txt_(e.descripcion, 160), monto: Math.round(monto * 100) / 100, pago: pg, usuario: ab ? (r._yo || {}).nombre || "Dueño" : "", turno: ab ? ab.id : ""});
     return estado_();
   },
   expense_del: function (r) {
@@ -365,6 +369,23 @@ const ADMIN = {
   /* ---------- Venta de mostrador ---------- */
   sale: function (r) { return Object.assign(venta_(r), estado_(r._yo)); },
 
+  /* ---------- Retiros de la dueña (efectivo de la caja o saldo de Mercado Pago u otro medio) ---------- */
+  cash_move: function (r) {
+    const m = r.mov || {}, monto = R2(m.monto), tipo = m.tipo === "retiro_digital" ? "retiro_digital" : "retiro_efectivo";
+    if (!(monto > 0)) throw new Error("Escribí el monto");
+    let turno = "", medio = "Efectivo";
+    if (tipo === "retiro_efectivo") {
+      const t = turnoAbierto_(); if (!t) throw new Error("No hay un turno abierto: el retiro se hace al cerrar la caja");
+      if (monto > calcTurno_(t).esperado) throw new Error("En la caja no hay tanto efectivo");
+      turno = t.id;
+    } else {
+      medio = txt_(m.medio, 40); if (!medio || /efectivo/i.test(medio)) throw new Error("Elegí el medio (ej. Mercado Pago)");
+      if (monto > R2(saldosDigitales_()[medio] || 0)) throw new Error("En " + medio + " no hay tanto saldo");
+    }
+    agregar_("Movimientos", {id: Date.now(), fecha: new Date().toISOString(), tipo: tipo, medio: medio, monto: monto, usuario: r._yo.nombre, turno: turno, nota: txt_(m.nota, 120)});
+    return estado_(r._yo);
+  },
+
   /* ---------- Turnos de caja ---------- */
   shift_open: function (r) {
     const yo = r._yo, ab = turnoAbierto_();
@@ -373,7 +394,7 @@ const ADMIN = {
       throw new Error("Hay un turno abierto de " + ab.nombre + ". Primero tiene que cerrarlo.");
     }
     const id = "T-" + (leer_("Turnos").reduce(function (m, x) { const k = /^T-(\d+)$/.exec(String(x.id)); return k ? Math.max(m, Number(k[1])) : m; }, 0) + 1);
-    agregar_("Turnos", {id: id, usuario: String(yo.id), nombre: yo.nombre, inicio: new Date().toISOString(), fin: "", fondo: Math.max(0, Number(r.fondo) || 0), ventas: 0, cobros_efectivo: 0, gastos_efectivo: 0, efectivo_esperado: 0, efectivo_contado: 0, diferencia: 0, por_pago: "{}", cantidad: 0, notas: "", estado: "Abierto"});
+    agregar_("Turnos", {id: id, usuario: String(yo.id), nombre: yo.nombre, inicio: new Date().toISOString(), fin: "", fondo: r.fondo === "" || r.fondo == null ? quedoEnCaja_() : Math.max(0, Number(r.fondo) || 0), ventas: 0, cobros_efectivo: 0, gastos_efectivo: 0, efectivo_esperado: 0, efectivo_contado: 0, diferencia: 0, por_pago: "{}", cantidad: 0, notas: "", estado: "Abierto", retiros: 0, retiro: 0, queda: 0, arqueo: ""});
     return estado_(yo);
   },
   shift_expense: function (r) {
@@ -389,10 +410,12 @@ const ADMIN = {
     const yo = r._yo, t = leer_("Turnos").filter(function (x) { return x.id === r.id && x.estado === "Abierto"; })[0];
     if (!t) throw new Error("Ese turno ya está cerrado");
     if (yo.rol !== "dueno" && String(t.usuario) !== String(yo.id)) throw new Error("Solo " + t.nombre + " o el dueño pueden cerrar este turno");
-    const contado = Number(r.contado);
-    if (!(contado >= 0)) throw new Error("Escribí el efectivo contado");
+    const arq = arqueo_(r.arqueo), contado = arq ? arq.total : R2(r.contado);
+    if (!(contado >= 0)) throw new Error("Contá el efectivo de la caja");
+    const retiro = Math.max(0, R2(r.retiro));
+    if (retiro > contado) throw new Error("No se puede retirar más de lo que hay en la caja");
     const c = calcTurno_(t);
-    Object.assign(t, {fin: new Date().toISOString(), ventas: c.ventas, cobros_efectivo: c.cash, gastos_efectivo: c.gef, efectivo_esperado: c.esperado, efectivo_contado: contado, diferencia: Math.round((contado - c.esperado) * 100) / 100, por_pago: JSON.stringify(c.porPago), cantidad: c.cantidad, notas: txt_(r.notas, 160), estado: "Cerrado"});
+    Object.assign(t, {fin: new Date().toISOString(), ventas: c.ventas, cobros_efectivo: c.cash, gastos_efectivo: c.gef, efectivo_esperado: c.esperado, efectivo_contado: contado, diferencia: R2(contado - c.esperado), por_pago: JSON.stringify(c.porPago), cantidad: c.cantidad, notas: txt_(r.notas, 160), estado: "Cerrado", retiros: c.ret, retiro: retiro, queda: R2(contado - retiro), arqueo: arq ? JSON.stringify(arq.det) : ""});
     escribir_("Turnos", t);
     try { if (config_().reporte_cierre !== "NO") mailCierre_(t); } catch (e) { /* el cierre ya quedó guardado */ }
     return estado_(yo);
@@ -419,7 +442,7 @@ function mailCierre_(t) {
   const cuerpo = '<p style="font-size:16px;margin:0 0 12px"><b>' + esc_(t.nombre) + '</b> cerró su turno (' + hhmm_(t.inicio) + ' a ' + hhmm_(t.fin) + ').</p><table style="width:100%;border-collapse:collapse;font-size:14px">' +
     filaHtml_("Vendido", plata_(t.ventas), true) + filaHtml_("Cantidad de ventas", t.cantidad) +
     Object.keys(pp).map(function (k) { return filaHtml_("&nbsp;&nbsp;" + esc_(k), plata_(pp[k])); }).join("") +
-    filaHtml_("Efectivo inicial", plata_(t.fondo)) + filaHtml_("Salidas de caja", plata_(t.gastos_efectivo)) + filaHtml_("Debería haber", plata_(t.efectivo_esperado)) + filaHtml_("Contó", plata_(t.efectivo_contado)) + filaHtml_("Resultado", est, true) + "</table>" + (t.notas ? '<p style="font-size:13px;color:#555">Nota del cajero: ' + esc_(t.notas) + "</p>" : "");
+    filaHtml_("Efectivo inicial", plata_(t.fondo)) + filaHtml_("Salidas de caja", plata_(t.gastos_efectivo)) + filaHtml_("Debería haber", plata_(t.efectivo_esperado)) + filaHtml_("Contó", plata_(t.efectivo_contado)) + filaHtml_("Resultado", est, true) + filaHtml_("Se llevó la dueña", plata_(t.retiro)) + filaHtml_("Quedó en caja para el próximo turno", plata_(t.queda), true) + "</table>" + (t.notas ? '<p style="font-size:13px;color:#555">Nota del cajero: ' + esc_(t.notas) + "</p>" : "");
   MailApp.sendEmail({to: to, subject: (dif < 0 ? "⚠️ " : "") + "Cierre de turno · " + t.nombre + " · " + plata_(t.ventas) + " · " + est.replace(/[✅⚠️]\s?/g, ""), htmlBody: cajaHtml_("Cierre de turno", cuerpo), name: "Novi · " + config_().negocio});
 }
 function mailReporte_(desde, hasta, titulo) {
@@ -457,6 +480,29 @@ function instalarReportes() {
   return "Resumen diario activado a las " + HORA_REPORTE + " hs";
 }
 
+// Arqueo por billetes: {"20000": 5, "10000": 2, ..., "monedas": 350}
+const BILLETES_AR = [20000, 10000, 2000, 1000, 500, 200, 100, 50, 20, 10];
+function arqueo_(a) {
+  if (!a || typeof a !== "object") return null;
+  const det = {}; let total = 0;
+  BILLETES_AR.forEach(function (b) { const q = Math.max(0, Math.floor(Number(a[b]) || 0)); if (q) { det[b] = q; total += b * q; } });
+  const mon = Math.max(0, R2(a.monedas)); if (mon) { det.monedas = mon; total += mon; }
+  return {det: det, total: R2(total)};
+}
+function movs_() { return hoja_("Movimientos") ? leer_("Movimientos").map(function (m) { return {id: Number(m.id), fecha: m.fecha, tipo: m.tipo, medio: m.medio, monto: Number(m.monto), usuario: m.usuario, turno: m.turno, nota: m.nota || ""}; }) : []; }
+// Lo que quedó en la caja al cerrar el último turno (arranca el próximo)
+function quedoEnCaja_() {
+  const L = leer_("Turnos").filter(function (t) { return t.estado === "Cerrado"; }).sort(function (a, b) { return String(b.fin).localeCompare(String(a.fin)); });
+  return L.length ? Number(L[0].queda !== "" && L[0].queda != null ? L[0].queda : L[0].efectivo_contado) || 0 : 0;
+}
+// Saldo acumulado por medio de pago que no es efectivo (Mercado Pago, transferencia...) menos lo que retiró la dueña
+function saldosDigitales_() {
+  const s = {};
+  leer_("Pedidos").forEach(function (o) { if ((o.estado === "Pagado" || o.estado === "Entregado") && o.pago && !/efectivo/i.test(o.pago) && o.turno) s[o.pago] = R2((s[o.pago] || 0) + Number(o.total)); });
+  movs_().forEach(function (m) { if (m.tipo === "retiro_digital") s[m.medio] = R2((s[m.medio] || 0) - m.monto); });
+  return s;
+}
+
 function turnoAbierto_() { return leer_("Turnos").filter(function (x) { return x.estado === "Abierto"; })[0] || null; }
 function calcTurno_(t) {
   const ventas = leer_("Pedidos").filter(function (o) { return o.turno === t.id && (o.estado === "Pagado" || o.estado === "Entregado"); });
@@ -465,12 +511,12 @@ function calcTurno_(t) {
   const cash = ventas.filter(function (o) { return /efectivo/i.test(o.pago); }).reduce(function (a, o) { return a + Number(o.total); }, 0);
   const gef = leer_("Gastos").filter(function (g) { return g.turno === t.id; }).reduce(function (a, g) { return a + Number(g.monto); }, 0);
   const tot = ventas.reduce(function (a, o) { return a + Number(o.total); }, 0);
-  const r2 = function (n) { return Math.round(n * 100) / 100; };
-  return {ventas: r2(tot), cash: r2(cash), gef: r2(gef), esperado: r2(Number(t.fondo) + cash - gef), porPago: porPago, cantidad: ventas.length};
+  const ret = movs_().filter(function (m) { return m.tipo === "retiro_efectivo" && m.turno === t.id; }).reduce(function (a, m) { return a + m.monto; }, 0);
+  return {ventas: R2(tot), cash: R2(cash), gef: R2(gef), ret: R2(ret), esperado: R2(Number(t.fondo) + cash - gef - ret), porPago: porPago, cantidad: ventas.length};
 }
 function turnoObj_(t) {
   let pp = {}; try { pp = JSON.parse(t.por_pago || "{}"); } catch (e) {}
-  return {id: t.id, usuario: String(t.usuario), nombre: t.nombre, inicio: t.inicio, fin: t.fin, fondo: Number(t.fondo) || 0, ventas: Number(t.ventas) || 0, cobros_efectivo: Number(t.cobros_efectivo) || 0, gastos_efectivo: Number(t.gastos_efectivo) || 0, efectivo_esperado: Number(t.efectivo_esperado) || 0, efectivo_contado: Number(t.efectivo_contado) || 0, diferencia: Number(t.diferencia) || 0, por_pago: pp, cantidad: Number(t.cantidad) || 0, notas: t.notas || "", estado: t.estado};
+  return {id: t.id, usuario: String(t.usuario), nombre: t.nombre, inicio: t.inicio, fin: t.fin, fondo: Number(t.fondo) || 0, ventas: Number(t.ventas) || 0, cobros_efectivo: Number(t.cobros_efectivo) || 0, gastos_efectivo: Number(t.gastos_efectivo) || 0, efectivo_esperado: Number(t.efectivo_esperado) || 0, efectivo_contado: Number(t.efectivo_contado) || 0, diferencia: Number(t.diferencia) || 0, por_pago: pp, cantidad: Number(t.cantidad) || 0, notas: t.notas || "", estado: t.estado, retiros: Number(t.retiros) || 0, retiro: Number(t.retiro) || 0, queda: t.queda === "" || t.queda == null ? Number(t.efectivo_contado) || 0 : Number(t.queda) || 0, arqueo: (function () { try { return JSON.parse(t.arqueo || "{}"); } catch (e) { return {}; } })()};
 }
 
 // Venta rápida de mostrador: queda cobrada al instante y asociada al turno abierto.
@@ -570,7 +616,7 @@ function siguienteCodigo_(todos) {
 // Para instalaciones existentes: agrega las hojas y columnas nuevas (usuarios, turnos, venta de mostrador).
 function actualizarKiosco() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  ["Pedidos", "Gastos", "Usuarios", "Turnos"].forEach(function (nombre) {
+  ["Pedidos", "Gastos", "Usuarios", "Turnos", "Movimientos"].forEach(function (nombre) {
     const sh = ss.getSheetByName(nombre) || ss.insertSheet(nombre), cols = HOJAS[nombre];
     sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight("bold"); sh.setFrozenRows(1);
     cols.forEach(function (c, i) { if (TEXTO.indexOf(c) > -1) sh.getRange(1, i + 1, sh.getMaxRows(), 1).setNumberFormat("@"); });
@@ -608,12 +654,14 @@ function estado_(yo) {
     return {ok: true, yo: yo, config: config_(), products: prods, turno: ab ? turnoObj_(ab) : null,
       orders: mio ? leer_("Pedidos").filter(function (o) { return o.turno === mio.id; }).map(pedidoObj_) : [],
       expenses: mio ? leer_("Gastos").filter(function (g) { return g.turno === mio.id; }).map(gastoObj_) : [],
+      movimientos: mio ? movs_().filter(function (m) { return m.turno === mio.id; }) : [], quedo: quedoEnCaja_(),
       turnos: [], usuarios: [], clientes: [], codigos: [], cierres: []};
   }
   return {
     ok: true, yo: yo, config: config_(),
     turno: ab ? turnoObj_(ab) : null,
     turnos: hoja_("Turnos") ? leer_("Turnos").map(turnoObj_) : [],
+    movimientos: movs_(), quedo: quedoEnCaja_(),
     usuarios: hoja_("Usuarios") ? leer_("Usuarios").map(function (u) { return {id: Number(u.id), nombre: u.nombre, rol: u.rol, activo: u.activo !== "NO"}; }) : [],
     products: leer_("Productos").map(producto_),
     orders: leer_("Pedidos").map(pedidoObj_),

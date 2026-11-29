@@ -28,7 +28,8 @@
     var vs = d.orders.filter(function (o) { return o.turno === t.id && vale(o); });
     var cash = r2(vs.filter(function (o) { return /efectivo/i.test(o.pago); }).reduce(function (a, o) { return a + o.total; }, 0));
     var gef = r2(d.expenses.filter(function (g) { return g.turno === t.id; }).reduce(function (a, g) { return a + g.monto; }, 0));
-    return { vs: vs, ventas: r2(vs.reduce(function (a, o) { return a + o.total; }, 0)), esp: r2(t.fondo + cash - gef), pm: porPago(vs) };
+    var ret = r2((d.movs || []).filter(function (x) { return x.tipo === "retiro_efectivo" && x.turno === t.id; }).reduce(function (a, x) { return a + x.monto; }, 0));
+    return { vs: vs, ventas: r2(vs.reduce(function (a, o) { return a + o.total; }, 0)), cash: cash, esp: r2(t.fondo + cash - gef - ret), pm: porPago(vs) };
   }
   function buscarProd(d, txt) {
     var q = norm(txt).replace(/\b(precio|cuanto|cuesta|sale|vale|codigo|del|de|el|la|los|las|un|una|producto|stock|hay|tengo|queda|quedan|cuantos|cuantas|que)\b/g, " ").replace(/\s+/g, " ").trim();
@@ -49,7 +50,7 @@
     turno: function (d) {
       var t = d.turno; if (!t) return "🔒 No hay ningún turno abierto ahora.\nEl próximo cajero lo abre desde <b>Mi turno</b> con el efectivo inicial.";
       var c = calcTurno(d, t), h = (Date.now() - Date.parse(t.inicio)) / 36e5;
-      return "🟢 <b>Turno de " + esc(t.nombre) + "</b> · abierto a las " + hhmm(t.inicio) + " (" + (h >= 1 ? Math.floor(h) + " h " : "") + Math.round((h % 1) * 60) + " min)\n\nVendido: <b>" + m(c.ventas) + "</b> en " + c.vs.length + " ventas\nEn la caja debería haber: <b>" + m(c.esp) + "</b>\n(inicial " + m(t.fondo) + " + efectivo − salidas)" +
+      return "🟢 <b>Turno de " + esc(t.nombre) + "</b> · abierto a las " + hhmm(t.inicio) + " (" + (h >= 1 ? Math.floor(h) + " h " : "") + Math.round((h % 1) * 60) + " min)\n\nVendido: <b>" + m(c.ventas) + "</b> en " + c.vs.length + " ventas\nEn efectivo: " + m(c.cash) + " · por otros medios: " + m(r2(c.ventas - c.cash)) + "\nEn la caja debería haber: <b>" + m(c.esp) + "</b>\n(inicial " + m(t.fondo) + " + efectivo − gastos − retiros)" +
         (Object.keys(c.pm).length ? "\n\nPor forma de pago:\n" + lista(c.pm) : "");
     },
     cierres: function (d) {
@@ -109,6 +110,15 @@
       if (!L.length) return "No encontré ese producto 🤔\nProbá con el nombre (ej. «precio alfajor») o el código (ej. «código 0005»).";
       return L.map(function (p) { return "🏷️ <b>" + (p.codigo ? p.codigo + " · " : "") + esc(pn(p)) + "</b>\nPrecio: <b>" + m(p.precio) + "</b> · costo " + m(p.costo || 0) + (p.costo > 0 ? " (gana " + Math.round((p.precio - p.costo) / p.costo * 100) + "%)" : "") + "\nStock: " + p.stock + (p.stock <= (p.minimo || 0) ? " ⚠️ reponer" : ""); }).join("\n\n");
     },
+    mp: function (d) {
+      var s = {};
+      d.orders.forEach(function (o) { if (vale(o) && o.turno && o.pago && !/efectivo/i.test(o.pago)) s[o.pago] = r2((s[o.pago] || 0) + o.total); });
+      (d.movs || []).forEach(function (x) { if (x.tipo === "retiro_digital") s[x.medio] = r2((s[x.medio] || 0) - x.monto); });
+      var ks = Object.keys(s);
+      var u = (d.turnos || []).filter(function (t) { return t.estado === "Cerrado"; }).sort(function (a, b) { return String(b.fin).localeCompare(String(a.fin)); })[0];
+      return "💙 <b>Plata en cuentas</b> (se acumula hasta que retirás)\n" + (ks.length ? ks.map(function (k) { return "• " + esc(k) + ": <b>" + m(s[k]) + "</b>"; }).join("\n") : "Todavía no hay cobros por Mercado Pago.") +
+        (u ? "\n\n💵 En la caja quedaron " + m(u.queda) + " al cerrar el turno de " + esc(u.nombre) + (u.retiro ? " (te llevaste " + m(u.retiro) + ")" : "") + "." : "") + "\n\nLos retiros se registran en la solapa <b>Caja</b>.";
+    },
     ayer: function (d) {
       var v = ventas(d, hoy0() - 864e5, hoy0()), pm = porPago(v.L);
       return "📅 <b>Ayer vendiste " + m(v.t) + "</b> en " + v.n + " ventas\nTicket promedio: " + m(v.prom) + "\nGanancia estimada: " + m(v.g) + (Object.keys(pm).length ? "\n\nPor forma de pago:\n" + lista(pm) : "");
@@ -159,14 +169,15 @@
     ayuda: function () { return "Preguntame cosas como:\n• ¿Cuánto vendí hoy?\n• ¿Cómo va el turno?\n• ¿Cómo cerraron las cajas?\n• ¿Qué cajero vendió más?\n• ¿Qué tengo que reponer?\n• ¿A qué hora se vende más?\n• Precio del alfajor · código 0005\n• ¿Cuánto me queda este mes?\n• ¿Cómo vengo vs. la semana pasada?\n• ¿Qué productos no se venden?\n• ¿Cuáles me dejan poca ganancia?\n• ¿Cómo me pagan los clientes?\n• Mandame el reporte al celu / al correo"; }
   };
   var INT = [
+    ["mp", ["mercado pago", "mp", "saldo", "cuenta", "cuentas", "acumulado", "en la caja", "quedo", "quedaron", "retire", "retiro"]],
     ["reporte", ["reporte", "reportes", "resumen", "mandame", "manda", "envia", "enviame", "mail", "correo", "gmail", "celu", "celular", "whatsapp", "wsp"]],
     ["comparar", ["comparar", "compara", "semana pasada", "vs", "vengo", "mejor o peor", "crecimiento"]],
     ["ayer", ["ayer"]],
     ["dias", ["mejor dia", "mejores dias", "que dia", "dias de la semana"]],
     ["quietos", ["no se vende", "no se venden", "sin ventas", "parado", "parados", "quieto", "quietos", "sin movimiento"]],
     ["margen", ["margen", "poca ganancia", "dejan", "deja", "rentable", "subir precio", "porcentaje"]],
-    ["salidas", ["salida", "salidas", "retiro", "retiros", "saco plata", "sacaron"]],
-    ["pagos", ["me pagan", "forma de pago", "formas de pago", "mercado pago", "efectivo", "transferencia", "debito", "tarjeta"]],
+    ["salidas", ["salida", "salidas", "saco plata", "sacaron"]],
+    ["pagos", ["me pagan", "forma de pago", "formas de pago", "efectivo", "transferencia", "debito", "tarjeta"]],
     ["proyeccion", ["proyeccion", "cierro el mes", "voy a cerrar", "estimado", "si sigo"]],
     ["turno", ["turno", "turno abierto", "quien esta", "quien atiende", "caja ahora", "como va"]],
     ["cierres", ["cierre", "cierres", "cerraron", "falto", "faltante", "faltantes", "sobro", "diferencia", "arqueo", "cajas"]],
@@ -189,7 +200,7 @@
     if (!best) { var d = D(); if (d && buscarProd(d, t).length) return "precio"; }
     return best;
   }
-  var BTNS = [["📊 Ventas de hoy", "hoy"], ["🟢 Turno actual", "turno"], ["💵 Cierres de caja", "cierres"], ["👥 Cajeros", "cajeros"], ["⚠️ Para reponer", "stock"], ["🛒 Lista proveedor", "compra"], ["🏆 Más vendido", "top"], ["⏰ Horarios pico", "horas"], ["💸 Este mes", "mes"], ["📈 Vs. semana pasada", "comparar"], ["😴 No se venden", "quietos"], ["💰 Ganancia x producto", "margen"], ["📩 Mandar reporte", "reporte"]];
+  var BTNS = [["📊 Ventas de hoy", "hoy"], ["🟢 Turno actual", "turno"], ["💵 Cierres de caja", "cierres"], ["👥 Cajeros", "cajeros"], ["⚠️ Para reponer", "stock"], ["🛒 Lista proveedor", "compra"], ["🏆 Más vendido", "top"], ["⏰ Horarios pico", "horas"], ["💸 Este mes", "mes"], ["📈 Vs. semana pasada", "comparar"], ["😴 No se venden", "quietos"], ["💰 Ganancia x producto", "margen"], ["💙 Saldo Mercado Pago", "mp"], ["📩 Mandar reporte", "reporte"]];
 
   var css = "#nvp{position:fixed;right:14px;bottom:calc(84px + env(safe-area-inset-bottom,0));z-index:35;font-family:inherit}" +
     "#nvp .fab{width:60px;height:60px;border-radius:50%;border:0;padding:0;background:#10141c;display:grid;place-items:center;box-shadow:0 0 0 2px var(--nvp),0 8px 24px #0006;position:relative;cursor:pointer;animation:nvpIn .5s ease}" +

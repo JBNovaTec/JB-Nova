@@ -74,3 +74,11 @@ Cómo funciona:
   - Resumen del día anterior todas las mañanas: en el editor de Apps Script ejecutar **una vez** `instalarReportes` y aceptar los permisos de Gmail (hora en `HORA_REPORTE`, 7 hs por defecto).
   - A pedido desde Novi: "Mandar reporte" → correo (hoy, ayer o semana) o WhatsApp (abre el mensaje listo para enviar).
 - Si editás `01-web/novi-panel.js` o `novi-avatar.js`, volvé a copiarlos dentro de `index.html` entre `NOVI:INICIO` y `NOVI:FIN`.
+
+## Caja con arqueo (kiosco)
+
+- Solapa **Caja**: arqueo por billetes ($20.000 a $10 + monedas), control automático (vendido − Mercado Pago/otros = efectivo; + inicial − gastos en efectivo − retiros = debería haber) y diferencia.
+- Al cerrar: "Se lleva la dueña" y "Queda en caja": eso queda como efectivo inicial del próximo turno.
+- Mercado Pago y otros medios se acumulan; bajan solo cuando la dueña registra un retiro.
+- Gastos cargados en Gastos con pago Efectivo (fecha de hoy) se descuentan del turno abierto.
+- Instalaciones existentes: ejecutar `actualizarKiosco` (crea la hoja Movimientos y las columnas nuevas de Turnos).
