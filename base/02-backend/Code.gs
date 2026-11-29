@@ -26,15 +26,16 @@ const HOJAS = {
   Pedidos: ["id", "fecha", "cliente", "telefono", "entrega", "direccion", "pago", "items", "total", "estado", "fecha_pago", "ganancia", "tipo", "email", "nota", "nota_url", "codigo", "credito", "cuotas", "abonado", "pagos", "venc", "usuario", "turno"],
   Clientes: ["codigo", "nombre", "telefono", "activo"],
   Agenda: ["id", "nombre", "telefono", "direccion", "notas", "fecha"],
-  Gastos: ["id", "fecha", "categoria", "descripcion", "monto", "pago", "usuario", "turno"],
+  Gastos: ["id", "fecha", "categoria", "descripcion", "monto", "pago", "usuario", "turno", "proveedor"],
   Cierres: ["fecha", "ventas", "gastos", "efectivo_esperado", "efectivo_contado", "diferencia", "notas", "fondo", "cobros_efectivo", "gastos_efectivo"],
   Config: ["clave", "valor"],
   Usuarios: ["id", "nombre", "pin", "rol", "activo"],
-  Turnos: ["id", "usuario", "nombre", "inicio", "fin", "fondo", "ventas", "cobros_efectivo", "gastos_efectivo", "efectivo_esperado", "efectivo_contado", "diferencia", "por_pago", "cantidad", "notas", "estado", "retiros", "retiro", "queda", "arqueo"],
+  Turnos: ["id", "usuario", "nombre", "inicio", "fin", "fondo", "ventas", "cobros_efectivo", "gastos_efectivo", "efectivo_esperado", "efectivo_contado", "diferencia", "por_pago", "cantidad", "notas", "estado", "retiros", "retiro", "queda", "arqueo", "contado_ini", "retiro_ini"],
+  Proveedores: ["id", "nombre", "rubro", "telefono", "dias", "notas", "activo"],
   Movimientos: ["id", "fecha", "tipo", "medio", "monto", "usuario", "turno", "nota"]
 };
 // Columnas que se guardan como texto (evita que Sheets convierta fechas o teléfonos)
-const TEXTO = ["sabor", "fecha", "fecha_pago", "telefono", "items", "imagenes", "descripcion", "especificaciones", "cliente", "direccion", "notas", "valor", "id_texto", "marca", "email", "nota_url", "codigo", "tipo", "nombre", "pagos", "venc", "credito", "usuario", "turno", "inicio", "fin", "por_pago", "pin", "rol", "estado", "arqueo", "medio", "nota"];
+const TEXTO = ["sabor", "fecha", "fecha_pago", "telefono", "items", "imagenes", "descripcion", "especificaciones", "cliente", "direccion", "notas", "valor", "id_texto", "marca", "email", "nota_url", "codigo", "tipo", "nombre", "pagos", "venc", "credito", "usuario", "turno", "inicio", "fin", "por_pago", "pin", "rol", "estado", "arqueo", "medio", "nota", "rubro", "dias", "proveedor"];
 
 /* ================= SETUP ================= */
 function setup() {
@@ -284,7 +285,7 @@ const ADMIN = {
     if (!/^\d{4}-\d\d-\d\d$/.test(String(e.fecha))) throw new Error("Fecha inválida");
     const pg = txt_(e.pago, 20) || "Efectivo", ab = /efectivo/i.test(pg) && config_().mod_turnos === "SI" && e.fecha === Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd") ? turnoAbierto_() : null;
     // Si se pagó en efectivo con un turno abierto, la plata salió de la caja: se descuenta del arqueo de ese turno.
-    agregar_("Gastos", {id: Date.now(), fecha: e.fecha, categoria: txt_(e.categoria, 40), descripcion: txt_(e.descripcion, 160), monto: Math.round(monto * 100) / 100, pago: pg, usuario: ab ? (r._yo || {}).nombre || "Dueño" : "", turno: ab ? ab.id : ""});
+    agregar_("Gastos", {id: Date.now(), fecha: e.fecha, categoria: txt_(e.categoria, 40), descripcion: txt_(e.descripcion, 160), monto: Math.round(monto * 100) / 100, pago: pg, usuario: ab ? (r._yo || {}).nombre || "Dueño" : "", turno: ab ? ab.id : "", proveedor: txt_(e.proveedor, 60)});
     return estado_();
   },
   expense_del: function (r) {
@@ -369,6 +370,20 @@ const ADMIN = {
   /* ---------- Venta de mostrador ---------- */
   sale: function (r) { return Object.assign(venta_(r), estado_(r._yo)); },
 
+  /* ---------- Agenda de proveedores ---------- */
+  prov_save: function (r) {
+    const p = r.prov || {}, nombre = txt_(p.nombre, 60);
+    if (!nombre) throw new Error("Escribí el nombre del proveedor");
+    const fila = {nombre: nombre, rubro: txt_(p.rubro, 80), telefono: String(p.telefono || "").replace(/[^\d+]/g, "").slice(0, 20), dias: txt_(p.dias, 80), notas: txt_(p.notas, 300), activo: p.activo === "NO" ? "NO" : "SI"};
+    if (p.id) { const ex = leer_("Proveedores").filter(function (x) { return Number(x.id) === Number(p.id); })[0]; if (!ex) throw new Error("Proveedor no encontrado"); escribir_("Proveedores", Object.assign(ex, fila)); }
+    else agregar_("Proveedores", Object.assign({id: Date.now()}, fila));
+    return estado_(r._yo);
+  },
+  prov_del: function (r) {
+    const ex = leer_("Proveedores").filter(function (x) { return Number(x.id) === Number(r.id); })[0]; if (!ex) throw new Error("Proveedor no encontrado");
+    ex.activo = "NO"; escribir_("Proveedores", ex); return estado_(r._yo);
+  },
+
   /* ---------- Retiros de la dueña (efectivo de la caja o saldo de Mercado Pago u otro medio) ---------- */
   cash_move: function (r) {
     const m = r.mov || {}, monto = R2(m.monto), tipo = m.tipo === "retiro_digital" ? "retiro_digital" : "retiro_efectivo";
@@ -389,12 +404,22 @@ const ADMIN = {
   /* ---------- Turnos de caja ---------- */
   shift_open: function (r) {
     const yo = r._yo, ab = turnoAbierto_();
+    let quien = yo;
+    if (yo.rol === "dueno" && r.para && r.para !== "dueno") {
+      const u = leer_("Usuarios").filter(function (x) { return String(x.id) === String(r.para) && x.activo !== "NO"; })[0];
+      if (!u) throw new Error("Ese usuario no existe o está desactivado");
+      quien = {id: String(u.id), nombre: u.nombre, rol: "cajero"};
+    }
+    const contadoIni = r.fondo === "" || r.fondo == null ? quedoEnCaja_() : Math.max(0, R2(r.fondo));
+    const retiroIni = yo.rol === "dueno" ? Math.max(0, R2(r.retiro)) : 0;
+    if (retiroIni > contadoIni) throw new Error("No te podés llevar más de lo que hay en la caja");
     if (ab) {
-      if (String(ab.usuario) === String(yo.id)) return estado_(yo);
+      if (String(ab.usuario) === String(quien.id)) return estado_(yo);
       throw new Error("Hay un turno abierto de " + ab.nombre + ". Primero tiene que cerrarlo.");
     }
     const id = "T-" + (leer_("Turnos").reduce(function (m, x) { const k = /^T-(\d+)$/.exec(String(x.id)); return k ? Math.max(m, Number(k[1])) : m; }, 0) + 1);
-    agregar_("Turnos", {id: id, usuario: String(yo.id), nombre: yo.nombre, inicio: new Date().toISOString(), fin: "", fondo: r.fondo === "" || r.fondo == null ? quedoEnCaja_() : Math.max(0, Number(r.fondo) || 0), ventas: 0, cobros_efectivo: 0, gastos_efectivo: 0, efectivo_esperado: 0, efectivo_contado: 0, diferencia: 0, por_pago: "{}", cantidad: 0, notas: "", estado: "Abierto", retiros: 0, retiro: 0, queda: 0, arqueo: ""});
+    if (retiroIni > 0) agregar_("Movimientos", {id: Date.now(), fecha: new Date().toISOString(), tipo: "retiro_efectivo", medio: "Efectivo", monto: retiroIni, usuario: yo.nombre, turno: "", nota: "Retiro al abrir " + id});
+    agregar_("Turnos", {id: id, usuario: String(quien.id), nombre: quien.nombre, inicio: new Date().toISOString(), fin: "", contado_ini: contadoIni, retiro_ini: retiroIni, fondo: R2(contadoIni - retiroIni), ventas: 0, cobros_efectivo: 0, gastos_efectivo: 0, efectivo_esperado: 0, efectivo_contado: 0, diferencia: 0, por_pago: "{}", cantidad: 0, notas: "", estado: "Abierto", retiros: 0, retiro: 0, queda: 0, arqueo: ""});
     return estado_(yo);
   },
   shift_expense: function (r) {
@@ -516,7 +541,7 @@ function calcTurno_(t) {
 }
 function turnoObj_(t) {
   let pp = {}; try { pp = JSON.parse(t.por_pago || "{}"); } catch (e) {}
-  return {id: t.id, usuario: String(t.usuario), nombre: t.nombre, inicio: t.inicio, fin: t.fin, fondo: Number(t.fondo) || 0, ventas: Number(t.ventas) || 0, cobros_efectivo: Number(t.cobros_efectivo) || 0, gastos_efectivo: Number(t.gastos_efectivo) || 0, efectivo_esperado: Number(t.efectivo_esperado) || 0, efectivo_contado: Number(t.efectivo_contado) || 0, diferencia: Number(t.diferencia) || 0, por_pago: pp, cantidad: Number(t.cantidad) || 0, notas: t.notas || "", estado: t.estado, retiros: Number(t.retiros) || 0, retiro: Number(t.retiro) || 0, queda: t.queda === "" || t.queda == null ? Number(t.efectivo_contado) || 0 : Number(t.queda) || 0, arqueo: (function () { try { return JSON.parse(t.arqueo || "{}"); } catch (e) { return {}; } })()};
+  return {id: t.id, usuario: String(t.usuario), nombre: t.nombre, inicio: t.inicio, fin: t.fin, fondo: Number(t.fondo) || 0, ventas: Number(t.ventas) || 0, cobros_efectivo: Number(t.cobros_efectivo) || 0, gastos_efectivo: Number(t.gastos_efectivo) || 0, efectivo_esperado: Number(t.efectivo_esperado) || 0, efectivo_contado: Number(t.efectivo_contado) || 0, diferencia: Number(t.diferencia) || 0, por_pago: pp, cantidad: Number(t.cantidad) || 0, notas: t.notas || "", estado: t.estado, retiros: Number(t.retiros) || 0, retiro: Number(t.retiro) || 0, queda: t.queda === "" || t.queda == null ? Number(t.efectivo_contado) || 0 : Number(t.queda) || 0, arqueo: (function () { try { return JSON.parse(t.arqueo || "{}"); } catch (e) { return {}; } })(), contado_ini: t.contado_ini === "" || t.contado_ini == null ? Number(t.fondo) || 0 : Number(t.contado_ini) || 0, retiro_ini: Number(t.retiro_ini) || 0};
 }
 
 // Venta rápida de mostrador: queda cobrada al instante y asociada al turno abierto.
@@ -616,7 +641,7 @@ function siguienteCodigo_(todos) {
 // Para instalaciones existentes: agrega las hojas y columnas nuevas (usuarios, turnos, venta de mostrador).
 function actualizarKiosco() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  ["Pedidos", "Gastos", "Usuarios", "Turnos", "Movimientos"].forEach(function (nombre) {
+  ["Pedidos", "Gastos", "Usuarios", "Turnos", "Movimientos", "Proveedores"].forEach(function (nombre) {
     const sh = ss.getSheetByName(nombre) || ss.insertSheet(nombre), cols = HOJAS[nombre];
     sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight("bold"); sh.setFrozenRows(1);
     cols.forEach(function (c, i) { if (TEXTO.indexOf(c) > -1) sh.getRange(1, i + 1, sh.getMaxRows(), 1).setNumberFormat("@"); });
@@ -662,6 +687,7 @@ function estado_(yo) {
     turno: ab ? turnoObj_(ab) : null,
     turnos: hoja_("Turnos") ? leer_("Turnos").map(turnoObj_) : [],
     movimientos: movs_(), quedo: quedoEnCaja_(),
+    proveedores: hoja_("Proveedores") ? leer_("Proveedores").filter(function (p) { return p.activo !== "NO"; }).map(function (p) { return {id: Number(p.id), nombre: p.nombre, rubro: p.rubro || "", telefono: String(p.telefono || ""), dias: p.dias || "", notas: p.notas || ""}; }) : [],
     usuarios: hoja_("Usuarios") ? leer_("Usuarios").map(function (u) { return {id: Number(u.id), nombre: u.nombre, rol: u.rol, activo: u.activo !== "NO"}; }) : [],
     products: leer_("Productos").map(producto_),
     orders: leer_("Pedidos").map(pedidoObj_),
@@ -725,7 +751,7 @@ function pedido_(r) {
   return {ok: true, id: id, items: limpios, total: total, tipo: tipo, fecha: fecha, nota: nota, nota_url: notaUrl, nota_enviada: enviada, config: config_()};
 }
 
-function gastoObj_(g) { return {id: Number(g.id), fecha: g.fecha, categoria: g.categoria, descripcion: g.descripcion, monto: Number(g.monto), pago: g.pago || "Efectivo", usuario: g.usuario || "", turno: g.turno || ""}; }
+function gastoObj_(g) { return {id: Number(g.id), fecha: g.fecha, categoria: g.categoria, descripcion: g.descripcion, monto: Number(g.monto), pago: g.pago || "Efectivo", usuario: g.usuario || "", turno: g.turno || "", proveedor: g.proveedor || ""}; }
 
 function siguienteNota_() {
   const filas = leer_("Config"), ex = filas.filter(function (x) { return x.clave === "nota_siguiente"; })[0];

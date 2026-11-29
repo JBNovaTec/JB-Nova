@@ -82,3 +82,10 @@ Cómo funciona:
 - Mercado Pago y otros medios se acumulan; bajan solo cuando la dueña registra un retiro.
 - Gastos cargados en Gastos con pago Efectivo (fecha de hoy) se descuentan del turno abierto.
 - Instalaciones existentes: ejecutar `actualizarKiosco` (crea la hoja Movimientos y las columnas nuevas de Turnos).
+
+## Gastos y proveedores (AR)
+
+- Gastos en pesos, con filtro desde/hasta (hoy, semana, mes, mes pasado) y totales por categoría, forma de pago y proveedor.
+- Agenda de proveedores (qué trae, WhatsApp, días que viene, notas); cada gasto puede asignarse a un proveedor.
+- Apertura de caja: la dueña cuenta, registra lo que se lleva y elige para quién abre el turno.
+- Instalaciones existentes: volver a ejecutar `actualizarKiosco` (hoja Proveedores y columnas nuevas).

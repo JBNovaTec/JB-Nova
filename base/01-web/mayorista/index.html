@@ -184,6 +184,10 @@ details.trd>summary{flex-wrap:wrap;row-gap:4px}
 table.trt.tk tr{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;padding:9px 0;border-bottom:1px solid var(--bd)}
 table.trt.tk td{border:0;padding:0;text-align:left!important}table.trt.tk td:nth-child(1){grid-row:1}table.trt.tk td:nth-child(3){grid-row:1;grid-column:2}table.trt.tk td:nth-child(4){grid-row:1;grid-column:3;text-align:right!important}table.trt.tk td:nth-child(2){grid-column:1/-1}
 table.trt.tk tfoot td:empty{display:none}table.trt.tk tfoot td:nth-child(2){grid-column:1/3;grid-row:1}table.trt.tk tfoot td:nth-child(3){grid-column:3}}
+.seg{display:inline-flex;gap:4px;background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:4px;margin-bottom:16px}.seg button{border:0;background:none;padding:9px 16px;border-radius:9px;font-weight:600;cursor:pointer}.seg button.on{background:var(--ac);color:#fff}.seg i{font-style:normal;background:#fff3;border-radius:99px;padding:0 7px;font-size:12px;margin-left:4px}
+.gtot{display:flex;flex-direction:column;margin:14px 0 4px;padding:12px 14px;border-radius:12px;background:var(--sf2)}.gtot span{font-size:13px;color:var(--mt)}.gtot b{font-size:28px}.gtot small{color:var(--mt)}
+.pvc{border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:10px;display:flex;flex-direction:column;gap:3px}.pvh b{font-size:16px}.pvs{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-top:6px}.pva{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.pva a.btn{text-decoration:none;display:inline-flex;align-items:center}
+.opn{border-color:var(--ac)}
 </style>
 </head>
 <body>
@@ -295,7 +299,7 @@ async function api(action, data){
   const r = await fetch(API_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify(body)});
   const j = await r.json(); if (!j.ok) throw new Error(j.error || "Error del servidor"); return j;
 }
-function apply(j){ if (j.clientes) CL = j.clientes; if (j.codigos) CODS = j.codigos; if (j.config) { C = j.config; syncCfg(); } if (j.products) P = j.products; if (j.orders) O = j.orders; if (j.expenses) E = j.expenses; if (j.cierres) K = j.cierres; if (j.yo) ME = j.yo; if (j.turno !== undefined) TURNO = j.turno; if (j.turnos) TS = j.turnos; if (j.movimientos) MV = j.movimientos; if (j.quedo !== undefined) QUEDO = j.quedo; if (j.usuarios) US = j.usuarios; }
+function apply(j){ if (j.clientes) CL = j.clientes; if (j.codigos) CODS = j.codigos; if (j.config) { C = j.config; syncCfg(); } if (j.products) P = j.products; if (j.orders) O = j.orders; if (j.expenses) E = j.expenses; if (j.cierres) K = j.cierres; if (j.yo) ME = j.yo; if (j.turno !== undefined) TURNO = j.turno; if (j.turnos) TS = j.turnos; if (j.movimientos) MV = j.movimientos; if (j.proveedores) PV = j.proveedores; if (j.quedo !== undefined) QUEDO = j.quedo; if (j.usuarios) US = j.usuarios; }
 async function run(action, data, msg){
   try { const j = await api(action, data); apply(j); if (msg) toast(msg); return j; }
   catch(err){ toast(err.message || "No se pudo completar. Revisá la conexión."); return null; }
@@ -330,7 +334,7 @@ function snap(){
   const ab = dTurno(), yo = DYO;
   if (yo.rol !== "dueno") { const mio = ab && String(ab.usuario) === String(yo.id) ? ab : null;
     return {ok:true, yo, config:D.config, products:D.products.map(p => { const c = Object.assign({}, p); delete c.costo; return c; }), turno:ab, orders:mio ? D.orders.filter(o => o.turno === mio.id) : [], expenses:mio ? D.expenses.filter(g => g.turno === mio.id) : [], movimientos:mio ? (D.movs || []).filter(m => m.turno === mio.id) : [], quedo:dQuedo(), turnos:[], usuarios:[], cierres:[], codigos:[], clientes:[]}; }
-  return {ok:true, yo, turno:ab, turnos:D.turnos || [], movimientos:D.movs || [], quedo:dQuedo(), usuarios:(D.users || []).map(u => ({id:u.id, nombre:u.nombre, rol:u.rol, activo:u.activo})), config:D.config, products:D.products, orders:D.orders, expenses:D.expenses, cierres:D.cierres, codigos:D.codigos, clientes:D.clientes || []};
+  return {ok:true, yo, turno:ab, turnos:D.turnos || [], movimientos:D.movs || [], quedo:dQuedo(), proveedores:D.provs || [], usuarios:(D.users || []).map(u => ({id:u.id, nombre:u.nombre, rol:u.rol, activo:u.activo})), config:D.config, products:D.products, orders:D.orders, expenses:D.expenses, cierres:D.cierres, codigos:D.codigos, clientes:D.clientes || []};
 }
 const cliMay = c => (D.codigos || []).find(x => x.codigo.toUpperCase() === String(c || "").trim().toUpperCase());
 function cl(s, n){ return String(s == null ? "" : s).trim().slice(0, n); }
@@ -411,7 +415,7 @@ function local(b){
   }
   if (a === "foto") throw new Error("La subida de fotos no está disponible en la demo");
   if (a === "stock_adjust") { const p = D.products.find(x => x.id === b.id); p.stock = Math.max(0, p.stock + Math.floor(+b.delta)); dsave(); return snap(); }
-  if (a === "expense_add") { const e = b.expense; if (!(+e.monto > 0)) throw new Error("Monto inválido"); const epg = cl(e.pago,20) || "Efectivo", eab = /efectivo/i.test(epg) && D.config.mod_turnos === "SI" && dkey(e.fecha) === dkey(new Date()) ? dTurno() : null; D.expenses.push({id:Date.now(), fecha:dkey(e.fecha), categoria:cl(e.categoria,40), descripcion:cl(e.descripcion,160), monto:r2(+e.monto), pago:epg, usuario:eab ? DYO.nombre : "", turno:eab ? eab.id : ""}); dsave(); return snap(); }
+  if (a === "expense_add") { const e = b.expense; if (!(+e.monto > 0)) throw new Error("Monto inválido"); const epg = cl(e.pago,20) || "Efectivo", eab = /efectivo/i.test(epg) && D.config.mod_turnos === "SI" && dkey(e.fecha) === dkey(new Date()) ? dTurno() : null; D.expenses.push({id:Date.now(), fecha:dkey(e.fecha), categoria:cl(e.categoria,40), descripcion:cl(e.descripcion,160), monto:r2(+e.monto), pago:epg, usuario:eab ? DYO.nombre : "", turno:eab ? eab.id : "", proveedor:cl(e.proveedor, 60)}); dsave(); return snap(); }
   if (a === "expense_del") { D.expenses = D.expenses.filter(x => x.id !== b.id); dsave(); return snap(); }
   if (a === "config_save") { const c = b.config; D.config = {negocio:cl(c.negocio,60) || "Tienda", intro:cl(c.intro,600), titulo:cl(c.titulo,80), tasa:+c.tasa > 0 ? +c.tasa : D.config.tasa, whatsapp:String(c.whatsapp || "").replace(/\D/g,""), entregas:c.entregas, pagos:c.pagos, min_mayor:Math.max(1, +c.min_mayor || 5)}; ["legal","rif","correo","instagram","tiktok","lema","ciudad","color","logo_url","mod_tienda","mod_mayorista","mod_credito","mod_sabores","pais","mod_turnos","reporte_email","reporte_cierre","reporte_diario"].forEach(k => { if (c[k] !== undefined) D.config[k] = cl(c[k], 200); }); if (c.wa_dueno !== undefined) D.config.wa_dueno = String(c.wa_dueno || "").replace(/\D/g,""); dsave(); return snap(); }
   if (a === "report_send") { if (!(D.config.reporte_email || D.config.correo)) throw new Error("Cargá el correo para reportes en Ajustes"); return {ok:true, enviado:D.config.reporte_email || D.config.correo, demo:true}; }
@@ -423,9 +427,18 @@ function local(b){
     if (u.id) { const ex = D.users.find(x => x.id === u.id); ex.nombre = nombre; if (pn) ex.pin = pn; ex.activo = u.activo !== "NO"; }
     else { if (!pn) throw new Error("Poné un PIN para el usuario"); D.users.push({id:Math.max(0, ...D.users.map(x => x.id)) + 1, nombre, pin:pn, rol:"cajero", activo:true}); }
     dsave(); return snap(); }
-  if (a === "shift_open") { D.turnos = D.turnos || []; const ab = dTurno();
-    if (ab) { if (String(ab.usuario) === String(DYO.id)) return snap(); throw new Error("Hay un turno abierto de " + ab.nombre + ". Primero tiene que cerrarlo."); }
-    D.turnos.push({id:"T-" + (D.turnos.length + 1), usuario:String(DYO.id), nombre:DYO.nombre, inicio:new Date().toISOString(), fin:"", fondo:b.fondo === "" || b.fondo == null ? dQuedo() : Math.max(0, +b.fondo || 0), ventas:0, cobros_efectivo:0, gastos_efectivo:0, efectivo_esperado:0, efectivo_contado:0, diferencia:0, por_pago:{}, cantidad:0, notas:"", estado:"Abierto"}); dsave(); return snap(); }
+  if (a === "shift_open") { D.turnos = D.turnos || []; D.movs = D.movs || []; const ab = dTurno();
+    let quien = DYO; if (DYO.rol === "dueno" && b.para && b.para !== "dueno") { const u = (D.users || []).find(x => String(x.id) === String(b.para) && x.activo); if (!u) throw new Error("Ese usuario no existe o está desactivado"); quien = {id:String(u.id), nombre:u.nombre, rol:"cajero"}; }
+    if (ab) { if (String(ab.usuario) === String(quien.id)) return snap(); throw new Error("Hay un turno abierto de " + ab.nombre + ". Primero tiene que cerrarlo."); }
+    const ci = b.fondo === "" || b.fondo == null ? dQuedo() : Math.max(0, r2(+b.fondo || 0)), ri = DYO.rol === "dueno" ? Math.max(0, r2(+b.retiro || 0)) : 0;
+    if (ri > ci) throw new Error("No te podés llevar más de lo que hay en la caja");
+    const id = "T-" + (D.turnos.length + 1);
+    if (ri) D.movs.push({id:Date.now(), fecha:new Date().toISOString(), tipo:"retiro_efectivo", medio:"Efectivo", monto:ri, usuario:DYO.nombre, turno:"", nota:"Retiro al abrir " + id});
+    D.turnos.push({id, usuario:String(quien.id), nombre:quien.nombre, inicio:new Date().toISOString(), fin:"", contado_ini:ci, retiro_ini:ri, fondo:r2(ci - ri), ventas:0, cobros_efectivo:0, gastos_efectivo:0, efectivo_esperado:0, efectivo_contado:0, diferencia:0, por_pago:{}, cantidad:0, notas:"", estado:"Abierto", retiros:0, retiro:0, queda:0, arqueo:{}}); dsave(); return snap(); }
+  if (a === "prov_save") { D.provs = D.provs || []; const p = b.prov || {}, nombre = cl(p.nombre, 60); if (!nombre) throw new Error("Escribí el nombre del proveedor");
+    const fila = {nombre, rubro:cl(p.rubro, 80), telefono:String(p.telefono || "").replace(/[^\d+]/g, "").slice(0, 20), dias:cl(p.dias, 80), notas:cl(p.notas, 300)};
+    if (p.id) { const ex = D.provs.find(x => x.id === +p.id); if (!ex) throw new Error("Proveedor no encontrado"); Object.assign(ex, fila); } else D.provs.push(Object.assign({id:Date.now()}, fila)); dsave(); return snap(); }
+  if (a === "prov_del") { D.provs = (D.provs || []).filter(x => x.id !== +b.id); dsave(); return snap(); }
   if (a === "shift_expense") { const t = dTurno(); if (!t) throw new Error("No hay un turno abierto"); if (DYO.rol !== "dueno" && String(t.usuario) !== String(DYO.id)) throw new Error("El turno abierto es de " + t.nombre);
     const m = r2(+((b.gasto || {}).monto)); if (!(m > 0)) throw new Error("Escribí el monto");
     D.expenses.push({id:Date.now(), fecha:dkey(new Date()), categoria:cl(b.gasto.categoria, 40) || "Otros", descripcion:cl(b.gasto.descripcion, 160) || "Salida de caja", monto:m, pago:"Efectivo", usuario:DYO.nombre, turno:t.id}); dsave(); return snap(); }
@@ -723,6 +736,7 @@ function vCaja(){
   ["cf", "cc"].forEach(i => $(i).addEventListener("input", upd)); upd();
 }
 function vGas(){
+  if (C.pais === "AR") return vGasAR();
   const month = dkey(new Date()).slice(0, 7), l = E.slice().sort((a, b) => dkey(b.fecha).localeCompare(dkey(a.fecha)) || b.id - a.id), mt = E.filter(e => mon(e.fecha) === month), by = {};
   mt.forEach(e => by[e.categoria] = (by[e.categoria] || 0) + e.monto);
   $("sec").innerHTML = '<h2 class="sect">Gastos</h2><div class="two"><div class="box"><h3>Registrar gasto</h3><div class="f t"><div class="f2"><label>Fecha<input type="date" id="gf" value="' + dkey(new Date()) + '"></label><label>Monto USD<input id="gm" type="number" step="0.01" inputmode="decimal"></label></div><label class="small">Categoría<select id="gc">' + GASTOS.map(g => '<option>' + g + '</option>').join("") + '</select></label><label class="small">Detalle<input id="gd"></label><label class="small">Pagado con<select id="gp"><option>Efectivo</option><option>Otro medio (banco, Zelle, etc.)</option></select></label><button class="btn" data-a="gadd">Guardar gasto</button></div></div><div class="box"><h3>Este mes: ' + usd(mt.reduce((a, e) => a + e.monto, 0)) + '</h3>' + (Object.keys(by).length ? Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => '<div class="ln"><div>' + esc(k) + '</div><b>' + usd(v) + '</b></div>').join("") : '<p class="small">Sin gastos este mes.</p>') + '</div></div><div class="wrap"><table class="tb" style="min-width:520px"><thead><tr><th>Fecha</th><th>Categoría</th><th>Detalle</th><th>Pagado con</th><th>Monto</th><th></th></tr></thead><tbody>' + l.slice(0, 80).map(e => '<tr><td>' + fdate(e.fecha) + '</td><td>' + esc(e.categoria) + '</td><td>' + esc(e.descripcion) + '</td><td>' + esc(String(e.pago || "Efectivo").split(" ")[0]) + '</td><td>' + usd(e.monto) + ' <span class="small">' + bs(e.monto) + '</span></td><td><button class="btn gh sm" data-a="gdel" data-id="' + e.id + '">Borrar</button></td></tr>').join("") + '</tbody></table></div>';
@@ -794,7 +808,7 @@ const A = {
   jb: () => openModal(jbHtml()),
   psave: async el => { const g = k => $("pf_" + k).value; const p = {id:+el.dataset.id || 0, nombre:g("nombre"), sabor:g("sabor"), codigo:g("codigo"), categoria:g("categoria"), emoji:g("emoji"), imagenes:g("imagenes"), descripcion:g("descripcion"), especificaciones:g("especificaciones"), costo:g("costo"), precio:g("precio"), bcv:g("bcv"), mayor:g("mayor"), marca:g("marca"), proximo:$("pf_proximo").checked, stock:g("stock"), minimo:g("minimo"), activo:$("pf_activo").checked}; if (await run("product_save", {product:p}, "Producto guardado")) { closeModal(); vInv(); } },
   csave: async () => { const {cash, gef, gt, sales} = cajaCalc(cajaD), f = parseFloat($("cf").value) || 0, esp = r2(f + cash - gef), cnt = parseFloat($("cc").value); if (isNaN(cnt)) { toast("Escribí el efectivo contado"); return; } if (await run("close_save", {cierre:{fecha:cajaD, ventas:sales, gastos:gt, efectivo_esperado:esp, efectivo_contado:cnt, diferencia:r2(cnt - esp), fondo:f, cobros_efectivo:cash, gastos_efectivo:gef, notas:$("cn").value.slice(0, 160)}}, "Cierre guardado")) vCaja(); },
-  gadd: async () => { if (await run("expense_add", {expense:{fecha:$("gf").value, categoria:$("gc").value, descripcion:$("gd").value, monto:$("gm").value, pago:$("gp").value}}, "Gasto registrado")) vGas(); },
+  gadd: async () => { if (await run("expense_add", {expense:{fecha:$("gf").value, categoria:$("gc").value, descripcion:$("gd").value, monto:$("gm").value, pago:$("gp").value, proveedor:$("gv") ? $("gv").value : ""}}, "Gasto registrado")) vGas(); },
   gdel: async el => { if (!confirm("¿Borrar este gasto?")) return; if (await run("expense_del", {id:+el.dataset.id}, "Gasto borrado")) vGas(); },
   asave: async () => { const lst = s => s.split(",").map(x => x.trim()).filter(Boolean); if (await run("config_save", {config:{negocio:$("a_neg").value, titulo:$("a_tit").value, intro:$("a_intro").value, tasa:$("a_tasa").value, whatsapp:$("a_wa").value, entregas:lst($("a_ent").value), pagos:lst($("a_pag").value), min_mayor:$("a_min").value, legal:$("a_legal").value, rif:$("a_rif").value, correo:$("a_correo").value, instagram:$("a_ig").value, tiktok:$("a_tt").value, lema:$("a_lema").value, ciudad:$("a_ciudad").value, color:$("a_color").value, logo_url:$("a_logo").value, mod_tienda:$("a_mod_tienda").checked ? "SI" : "NO", mod_mayorista:$("a_mod_mayorista").checked ? "SI" : "NO", mod_credito:$("a_mod_credito").checked ? "SI" : "NO", mod_sabores:$("a_mod_sabores").checked ? "SI" : "NO", pais:$("a_pais").value, mod_turnos:$("a_mod_turnos").checked ? "SI" : "NO", reporte_email:$("a_rmail").value, wa_dueno:$("a_wad").value, reporte_cierre:$("a_rcierre").checked ? "SI" : "NO", reporte_diario:$("a_rdiario").checked ? "SI" : "NO"}}, "Ajustes guardados")) panel(); },
   reset: async () => { if (confirm("¿Restablecer los datos de ejemplo?")) { if (await run("reset", {}, "Datos restablecidos")) panel(); } }
@@ -863,7 +877,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) puls
 document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
 
 /* ============ CAJA DE MOSTRADOR: venta rápida, usuarios y turnos ============ */
-let ME = {id:"dueno", nombre:"Dueño", rol:"dueno"}, TURNO = null, TS = [], US = [], MV = [], QUEDO = 0, VC = [], VP = "", VQ = "", VREC = "";
+let ME = {id:"dueno", nombre:"Dueño", rol:"dueno"}, TURNO = null, TS = [], US = [], MV = [], QUEDO = 0, PV = [], VC = [], VP = "", VQ = "", VREC = "";
 const esDueno = () => ME.rol === "dueno";
 const turnoMio = () => TURNO && (String(TURNO.usuario) === String(ME.id));
 const hhmm = v => { const d = new Date(v); return isNaN(d) ? "" : pad(d.getHours()) + ":" + pad(d.getMinutes()); };
@@ -897,6 +911,79 @@ function vVen(){
 const vBar = () => { const b = $("vbar"); if (!b) return; const n = VC.reduce((a, l) => a + l.q, 0); b.innerHTML = n ? '<span>🛒 ' + n + (n === 1 ? ' producto' : ' productos') + '</span><b>' + usd(vTot()) + '</b><button class="btn" data-a="vGo">Cobrar</button>' : ''; };
 const vRefresh = () => { const c = $("vcart"); if (c) c.innerHTML = vCartHtml(); vBar(); };
 function vAddId(id){ const p = P.find(x => x.id === id); if (!p) return; const l = VC.find(x => x.id === id); if (l) l.q++; else VC.push({id, q:1}); vRefresh(); }
+/* ============ GASTOS (Argentina) con filtro por fechas y agenda de proveedores ============ */
+const GASTOS_AR = ["Mercadería", "Alquiler", "Servicios (luz, gas, internet)", "Sueldos", "Impuestos", "Limpieza", "Mantenimiento", "Otros"];
+let GV = "gas", GD = "", GH = "", GPROV = "", PVED = null;
+const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+function gRango(k){ const h = new Date(), d = new Date(h); if (k === "hoy") return [dkey(h), dkey(h)];
+  if (k === "sem") { d.setDate(h.getDate() - ((h.getDay() + 6) % 7)); return [dkey(d), dkey(h)]; }
+  if (k === "mes") return [dkey(new Date(h.getFullYear(), h.getMonth(), 1)), dkey(h)];
+  if (k === "mesp") return [dkey(new Date(h.getFullYear(), h.getMonth() - 1, 1)), dkey(new Date(h.getFullYear(), h.getMonth(), 0))];
+  return ["", ""]; }
+function vGasAR(){
+  if (!GD) [GD, GH] = gRango("mes");
+  const seg = '<div class="seg"><button class="' + (GV === "gas" ? "on" : "") + '" data-a="gView" data-v="gas">📉 Gastos</button><button class="' + (GV === "prov" ? "on" : "") + '" data-a="gView" data-v="prov">🚚 Proveedores' + (PV.length ? ' <i>' + PV.length + '</i>' : '') + '</button></div>';
+  if (GV === "prov") { $("sec").innerHTML = '<h2 class="sect">Gastos y proveedores</h2>' + seg + vProv(); return; }
+  const l = E.filter(e => { const f = dkey(e.fecha); return (!GD || f >= GD) && (!GH || f <= GH) && (!GPROV || e.proveedor === GPROV); }).sort((a, b) => dkey(b.fecha).localeCompare(dkey(a.fecha)) || b.id - a.id);
+  const tot = r2(l.reduce((a, e) => a + e.monto, 0)), byC = {}, byP = {}, byV = {};
+  l.forEach(e => { byC[e.categoria] = r2((byC[e.categoria] || 0) + e.monto); byP[medioG(e.pago)] = r2((byP[medioG(e.pago)] || 0) + e.monto); if (e.proveedor) byV[e.proveedor] = r2((byV[e.proveedor] || 0) + e.monto); });
+  const lst = o => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => '<div class="ln"><div>' + esc(k) + '</div><b>' + usd(v) + '</b></div>').join("");
+  const rk = [["hoy","Hoy"],["sem","Esta semana"],["mes","Este mes"],["mesp","Mes pasado"]].find(([k]) => { const r = gRango(k); return r[0] === GD && r[1] === GH; });
+  $("sec").innerHTML = '<h2 class="sect">Gastos y proveedores</h2>' + seg + '<div class="two"><div class="box"><h3>Registrar gasto</h3><div class="f t"><div class="f2"><label class="small">Fecha<input type="date" id="gf" value="' + dkey(new Date()) + '" max="' + dkey(new Date()) + '"></label><label class="small">Monto ($)<input id="gm" type="number" step="1" min="0" inputmode="numeric" placeholder="0"></label></div>' +
+    '<label class="small">Categoría<select id="gc">' + GASTOS_AR.map(g => '<option>' + g + '</option>').join("") + '</select></label>' +
+    '<label class="small">Proveedor (opcional)<select id="gv"><option value="">— Sin proveedor —</option>' + PV.map(p => '<option' + (GPROV === p.nombre ? " selected" : "") + '>' + esc(p.nombre) + '</option>').join("") + '</select></label>' +
+    '<label class="small">Detalle<input id="gd" maxlength="160" placeholder="Ej. 2 cajones de gaseosa, factura 0001-234"></label>' +
+    '<label class="small">Pagado con<select id="gp"><option value="Efectivo">💵 Efectivo de la caja</option><option>Mercado Pago</option><option>Transferencia</option><option>Otro</option></select></label>' +
+    '<p class="small" style="margin:0">Si es efectivo de hoy y hay un turno abierto, se descuenta solo de la caja.</p><button class="btn" data-a="gadd">Guardar gasto</button></div></div>' +
+    '<div class="box"><h3>Ver gastos por fecha</h3><div class="chips">' + [["hoy","Hoy"],["sem","Esta semana"],["mes","Este mes"],["mesp","Mes pasado"]].map(([k, t]) => '<button class="chip' + (rk && rk[0] === k ? " on" : "") + '" data-a="gRng" data-v="' + k + '">' + t + '</button>').join("") + '</div>' +
+    '<div class="f t" style="margin-top:10px"><div class="f2"><label class="small">Desde<input type="date" id="gdd" value="' + GD + '"></label><label class="small">Hasta<input type="date" id="gdh" value="' + GH + '"></label></div>' +
+    (PV.length ? '<label class="small">Proveedor<select id="gfp"><option value="">Todos</option>' + PV.map(p => '<option' + (GPROV === p.nombre ? " selected" : "") + '>' + esc(p.nombre) + '</option>').join("") + '</select></label>' : '') + '</div>' +
+    '<div class="gtot"><span>Total ' + (rk ? rk[1].toLowerCase() : GD === "2000-01-01" ? "de todos los pagos" : "del " + fdate(GD) + " al " + fdate(GH)) + (GPROV ? " · " + esc(GPROV) : "") + '</span><b>' + usd(tot) + '</b><small>' + l.length + (l.length === 1 ? " gasto" : " gastos") + '</small></div>' +
+    (l.length ? '<h4 class="trh">Por categoría</h4>' + lst(byC) + '<h4 class="trh">Por forma de pago</h4>' + lst(byP) + (Object.keys(byV).length ? '<h4 class="trh">Por proveedor</h4>' + lst(byV) : '') : '') + '</div></div>' +
+    '<div class="wrap"><table class="tb" style="min-width:640px"><thead><tr><th>Fecha</th><th>Categoría</th><th>Proveedor</th><th>Detalle</th><th>Pagado con</th><th>Monto</th><th></th></tr></thead><tbody>' +
+    (l.length ? l.map(e => '<tr><td>' + fdate(e.fecha) + (e.turno ? '<br><span class="small">caja ' + esc(e.usuario || "") + '</span>' : '') + '</td><td>' + esc(e.categoria) + '</td><td>' + esc(e.proveedor || "—") + '</td><td>' + esc(e.descripcion) + '</td><td>' + esc(medioG(e.pago)) + '</td><td><b>' + usd(e.monto) + '</b></td><td><button class="btn gh sm" data-a="gdel" data-id="' + e.id + '">Borrar</button></td></tr>').join("") : '<tr><td colspan="7" class="small" style="text-align:center;padding:20px">No hay gastos en estas fechas.</td></tr>') + '</tbody></table></div>';
+}
+const medioG = p => /efectivo/i.test(p || "Efectivo") ? "Efectivo" : String(p);
+function vProv(){
+  const hoyD = DIAS[new Date().getDay()], mes = dkey(new Date()).slice(0, 7), ed = PVED ? PV.find(p => p.id === PVED) || {} : {};
+  const vienen = PV.filter(p => norm(p.dias).includes(norm(hoyD)) || /todos/i.test(p.dias));
+  return (vienen.length ? '<div class="vban">🚚 Hoy (' + hoyD + ') viene' + (vienen.length > 1 ? "n" : "") + ': <b>' + vienen.map(p => esc(p.nombre)).join(", ") + '</b></div>' : '') +
+    '<div class="two"><div class="box"><h3>' + (PVED ? "Editar proveedor" : "Agregar proveedor") + '</h3><div class="f t"><label class="small">Nombre<input id="pvn" maxlength="60" value="' + esc(ed.nombre || "") + '" placeholder="Ej. Distribuidora Sur"></label><label class="small">Qué trae<input id="pvr" maxlength="80" value="' + esc(ed.rubro || "") + '" placeholder="Ej. gaseosas y aguas"></label><label class="small">WhatsApp / teléfono<input id="pvt" inputmode="tel" maxlength="20" value="' + esc(ed.telefono || "") + '" placeholder="Ej. 5491122334455"></label><label class="small">Qué días viene<input id="pvd" maxlength="80" value="' + esc(ed.dias || "") + '" placeholder="Ej. martes y viernes a la mañana"></label><label class="small">Notas<textarea id="pvo" rows="2" maxlength="300" placeholder="Ej. pedir el día antes, mínimo $50.000">' + esc(ed.notas || "") + '</textarea></label><button class="btn" data-a="pvSave">' + (PVED ? "Guardar cambios" : "Agregar proveedor") + '</button>' + (PVED ? '<button class="btn gh" data-a="pvCancel">Cancelar</button>' : '') + '</div></div>' +
+    '<div class="box"><h3>Tus proveedores</h3>' + (PV.length ? PV.slice().sort((a, b) => a.nombre.localeCompare(b.nombre)).map(p => { const g = E.filter(e => e.proveedor === p.nombre), gm = r2(g.filter(e => dkey(e.fecha).slice(0, 7) === mes).reduce((a, e) => a + e.monto, 0)), u = g.slice().sort((a, b) => dkey(b.fecha).localeCompare(dkey(a.fecha)))[0], tel = String(p.telefono || "").replace(/\D/g, "");
+      return '<div class="pvc"><div class="pvh"><b>' + esc(p.nombre) + '</b>' + (vienen.includes(p) ? ' <span class="mp ef">Viene hoy</span>' : '') + '</div>' + (p.rubro ? '<div class="small">📦 ' + esc(p.rubro) + '</div>' : '') + (p.dias ? '<div class="small">🗓️ ' + esc(p.dias) + '</div>' : '') + (p.notas ? '<div class="small">📝 ' + esc(p.notas) + '</div>' : '') +
+        '<div class="pvs"><span>Este mes: <b>' + usd(gm) + '</b></span><span class="small">' + (u ? 'Último pago ' + fdate(u.fecha) + ' · ' + usd(u.monto) : 'Sin pagos cargados') + '</span></div><div class="pva">' + (tel ? '<a class="btn sm" href="https://wa.me/' + tel + '" target="_blank" rel="noopener">WhatsApp</a><a class="btn gh sm" href="tel:+' + tel + '">Llamar</a>' : '') + '<button class="btn gh sm" data-a="pvPagos" data-v="' + esc(p.nombre) + '">Ver pagos</button><button class="btn gh sm" data-a="pvEdit" data-id="' + p.id + '">Editar</button><button class="btn gh sm" data-a="pvDel" data-id="' + p.id + '">🗑</button></div></div>'; }).join("") : '<p class="small">Todavía no cargaste proveedores. Agregalos y después elegilos al registrar un gasto.</p>') + '</div></div>';
+}
+function norm(s){ return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }
+Object.assign(A, {
+  gView: el => { GV = el.dataset.v; PVED = null; vGas(); },
+  gRng: el => { [GD, GH] = gRango(el.dataset.v); vGas(); },
+  pvSave: async () => { if (await run("prov_save", {prov:{id:PVED || "", nombre:$("pvn").value, rubro:$("pvr").value, telefono:$("pvt").value, dias:$("pvd").value, notas:$("pvo").value}}, PVED ? "Proveedor actualizado" : "Proveedor agregado")) { PVED = null; vGas(); } },
+  pvCancel: () => { PVED = null; vGas(); },
+  pvEdit: el => { PVED = +el.dataset.id; vGas(); window.scrollTo(0, 0); },
+  pvDel: async el => { const p = PV.find(x => x.id === +el.dataset.id); if (!confirm("¿Borrar a " + p.nombre + " de la agenda? Sus gastos quedan guardados.")) return; if (await run("prov_del", {id:p.id}, "Proveedor borrado")) vGas(); },
+  pvPagos: el => { GPROV = el.dataset.v; GV = "gas"; [GD, GH] = gRango("mes"); GD = "2000-01-01"; vGas(); }
+});
+document.addEventListener("change", e => { const t = e.target; if (t.id === "gdd" || t.id === "gdh") { GD = $("gdd").value; GH = $("gdh").value; if (GD && GH && GD > GH) [GD, GH] = [GH, GD]; vGas(); } else if (t.id === "gfp") { GPROV = t.value; vGas(); } });
+// Calendario: se abre al tocar cualquier campo de fecha
+document.addEventListener("click", e => { const t = e.target; if (t.tagName === "INPUT" && t.type === "date" && t.showPicker) { try { t.showPicker(); } catch (x) {} } });
+
+/* ============ APERTURA DE TURNO: cuenta la caja, retiro de la dueña y para quién se abre ============ */
+function openBox(){
+  const ult = TS.filter(t => t.estado === "Cerrado").sort((a, b) => String(b.fin).localeCompare(String(a.fin)))[0], q = ult ? ult.queda : QUEDO;
+  let txt = 'Contá el efectivo que hay en la caja al empezar.';
+  if (ult) { const pp = ult.por_pago || {}, dg = Object.entries(pp).filter(([k]) => !/efectivo/i.test(k));
+    txt = '<b>' + esc(ult.nombre) + '</b> cerró a las ' + hhmm(ult.fin) + ': vendió <b>' + usd(ult.ventas) + '</b> → efectivo ' + usd(ult.cobros_efectivo) + dg.map(([k, v]) => ' · ' + esc(k) + ' ' + usd(v)).join("") + '.<br>En la caja quedaron <b>' + usd(q) + '</b>' + (ult.retiro ? ' (contó ' + usd(ult.efectivo_contado) + ' y se retiraron ' + usd(ult.retiro) + ')' : ' (inicial ' + usd(ult.fondo) + ' + efectivo ' + usd(ult.cobros_efectivo) + (ult.gastos_efectivo ? ' − gastos ' + usd(ult.gastos_efectivo) : '') + ')') + '.'; }
+  const cand = US.filter(u => u.activo), h = new Date().getHours(), sug = cand.find(u => /mañana/i.test(u.nombre) && h < 14) || cand.find(u => /tarde/i.test(u.nombre) && h >= 14 && h < 22) || cand.find(u => /noche/i.test(u.nombre) && (h >= 22 || h < 6)) || cand[0];
+  return '<div class="box opn"><h3>☀️ Abrir caja</h3><p class="small" style="margin-top:0">' + txt + '</p><div class="f t">' +
+    (esDueno() ? '<label class="small">Turno de<select id="tpara">' + cand.map(u => '<option value="' + u.id + '"' + (sug && sug.id === u.id ? " selected" : "") + '>' + esc(u.nombre) + '</option>').join("") + '<option value="dueno">Yo (dueña)</option></select></label>' : '') +
+    '<label class="small">Efectivo que hay en la caja (contalo)<input id="tf" type="number" inputmode="numeric" step="1" value="' + (q || "") + '"></label><p class="small" id="tfw" style="margin:0"></p>' +
+    (esDueno() ? '<label class="small">Te llevás (retiro)<input id="tfr" type="number" inputmode="numeric" step="1" min="0" placeholder="0"></label>' : '') +
+    '<div class="ln cs big"><div>Arranca el turno con</div><b id="tfq">' + usd(q || 0) + '</b></div><button class="btn" data-a="tOpen">Abrir turno</button></div></div>';
+}
+function openUpd(){ const tf = $("tf"), q = $("tfq"); if (!tf || !q) return; const v = Math.max(0, parseFloat(tf.value) || 0), rr = Math.max(0, parseFloat(($("tfr") || {}).value) || 0); q.textContent = usd(r2(v - rr)); q.className = v - rr < 0 ? "neg" : "";
+  const ult = TS.filter(t => t.estado === "Cerrado").sort((a, b) => String(b.fin).localeCompare(String(a.fin)))[0], w = $("tfw"); if (w) w.innerHTML = ult && tf.value !== "" && r2(v - ult.queda) !== 0 ? '<b class="neg">Ojo: ' + (v < ult.queda ? "faltan " : "sobran ") + usd(Math.abs(r2(v - ult.queda))) + ' respecto de lo que dejó ' + esc(ult.nombre) + '</b>' : ""; }
+document.addEventListener("input", e => { if (e.target.id === "tf" || e.target.id === "tfr") openUpd(); });
+
 /* ============ CAJA: arqueo por billetes, retiros de la dueña y saldo de Mercado Pago ============ */
 const BILLETES = [20000, 10000, 2000, 1000, 500, 200, 100, 50, 20, 10];
 let ARQ = {}, ARQT = "";
@@ -917,8 +1004,7 @@ function vCajaT(){
   if (ARQT !== (TURNO ? TURNO.id : "")) { ARQ = {}; ARQT = TURNO ? TURNO.id : ""; }
   let h = '<h2 class="sect">Caja</h2>';
   if (!TURNO) {
-    const ult = TS.filter(t => t.estado === "Cerrado").sort((a, b) => String(b.fin).localeCompare(String(a.fin)))[0], q = ult ? ult.queda : QUEDO;
-    h += '<div class="box"><h3>Abrir turno</h3><p class="small" style="margin-top:0">' + (ult ? 'Al cerrar el turno de <b>' + esc(ult.nombre) + '</b> quedaron <b>' + usd(q) + '</b> en la caja. Contalos y confirmá.' : 'Contá el efectivo que hay en la caja al empezar.') + '</p><div class="f t"><label class="small">Efectivo inicial en caja<input id="tf" type="number" inputmode="decimal" step="1" value="' + (q || "") + '"></label><p class="small" id="tfw" style="margin:0"></p><button class="btn" data-a="tOpen">Abrir turno de ' + esc(ME.nombre) + '</button></div></div>';
+    h += openBox();
   } else if (!turnoMio() && !esDueno()) {
     h += '<div class="box"><h3>Turno abierto de ' + esc(TURNO.nombre) + '</h3><p class="small">Desde las ' + hhmm(TURNO.inicio) + '. Cuando lo cierre vas a poder abrir el tuyo.</p></div>';
   } else {
@@ -947,8 +1033,6 @@ function vCajaT(){
   cajaUpd();
 }
 function cajaUpd(){
-  const tf = $("tf"), w = $("tfw");
-  if (tf && w) { const ult = TS.filter(t => t.estado === "Cerrado").sort((a, b) => String(b.fin).localeCompare(String(a.fin)))[0]; const q = ult ? ult.queda : QUEDO, v = parseFloat(tf.value); w.innerHTML = ult && !isNaN(v) && r2(v - q) !== 0 ? '<b class="neg">Ojo: ' + (v < q ? "faltan " : "sobran ") + usd(Math.abs(r2(v - q))) + ' respecto de lo que dejó ' + esc(ult.nombre) + '</b>' : ""; }
   if (!$("aqt") || !TURNO) return;
   BILLETES.forEach(b => { const e = $("aq" + b); if (e) e.textContent = usd(b * Math.max(0, Math.floor(+ARQ[b] || 0))); });
   $("aqmonedas").textContent = usd(+ARQ.monedas || 0);
@@ -957,7 +1041,7 @@ function cajaUpd(){
   if (!toc) { d.textContent = "Contá la caja"; d.className = "small"; } else { const x = r2(t - c.esp); d.textContent = x === 0 ? "✅ Justo" : (x > 0 ? "Sobran " : "Faltan ") + usd(Math.abs(x)); d.className = x < 0 ? "neg" : "pos"; }
   const ret = Math.max(0, parseFloat(($("tret") || {}).value) || 0), q = $("tqueda"); if (q) { q.textContent = usd(r2(t - ret)); q.className = t - ret < 0 ? "neg" : ""; }
 }
-document.addEventListener("input", e => { const t = e.target; if (t.classList && t.classList.contains("aq")) { ARQ[t.dataset.b] = t.value; cajaUpd(); } else if (t.id === "tret" || t.id === "tf") cajaUpd(); });
+document.addEventListener("input", e => { const t = e.target; if (t.classList && t.classList.contains("aq")) { ARQ[t.dataset.b] = t.value; cajaUpd(); } else if (t.id === "tret") cajaUpd(); });
 // Detalle de lo vendido en un turno: productos con cantidad y precio, por forma de pago y cada venta
 function detTurno(t){
   const vs = ventasTurno(t.id).slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))), pr = {}, by = {};
@@ -974,8 +1058,7 @@ function detTurno(t){
 function vTur(){
   let h = '<h2 class="sect">' + (esDueno() ? "Turnos de caja" : "Mi turno") + '</h2>';
   if (!TURNO) {
-    const ult = TS.filter(t => t.estado === "Cerrado").sort((a, b) => String(b.fin).localeCompare(String(a.fin)))[0];
-    h += '<div class="box"><h3>Abrir turno</h3><p class="small" style="margin-top:0">Contá el efectivo que hay en la caja al empezar.' + (ult ? ' Al cerrar el turno anterior quedaron ' + usd(ult.queda) + '.' : '') + '</p><div class="f t"><label class="small">Efectivo inicial en caja<input id="tf" type="number" inputmode="decimal" step="0.01" value="' + (ult ? ult.queda : "") + '"></label><button class="btn" data-a="tOpen">Abrir turno de ' + esc(ME.nombre) + '</button></div></div>';
+    h += openBox();
   } else if (!turnoMio() && !esDueno()) {
     h += '<div class="box"><h3>Turno abierto de ' + esc(TURNO.nombre) + '</h3><p class="small">Desde las ' + hhmm(TURNO.inicio) + '. Cuando lo cierre vas a poder abrir el tuyo.</p></div>';
   } else {
@@ -988,7 +1071,7 @@ function vTur(){
   }
   if (esDueno()) {
     const cs = TS.filter(t => t.estado === "Cerrado").sort((a, b) => String(b.inicio).localeCompare(String(a.inicio))).slice(0, 30);
-    h += '<div class="box"><h3>Turnos cerrados</h3>' + (cs.length ? '<div class="tt">' + cs.map(t => '<details class="trd"><summary class="ln"><div><b>' + esc(t.nombre) + '</b><br><span class="small">' + fdate(t.inicio) + ' · ' + hhmm(t.inicio) + '–' + hhmm(t.fin) + ' · ' + t.cantidad + ' ventas</span></div><span>Vendió ' + usd(t.ventas) + '</span><span class="small">Contó ' + usd(t.efectivo_contado) + ' de ' + usd(t.efectivo_esperado) + (t.retiro ? ' · retiró ' + usd(t.retiro) : '') + '</span><b class="' + (t.diferencia < 0 ? "neg" : "pos") + '">' + (t.diferencia === 0 ? "Justo" : (t.diferencia > 0 ? "Sobra " : "Falta ") + usd(Math.abs(t.diferencia))) + '</b><span class="trv">Ver lo vendido ▾</span></summary>' + detTurno(t) + '</details>').join("") + '</div>' : '<p class="small">Todavía no hay turnos cerrados.</p>') + '</div>';
+    h += '<div class="box"><h3>Turnos cerrados</h3>' + (cs.length ? '<div class="tt">' + cs.map(t => '<details class="trd"><summary class="ln"><div><b>' + esc(t.nombre) + '</b><br><span class="small">' + fdate(t.inicio) + ' · ' + hhmm(t.inicio) + '–' + hhmm(t.fin) + ' · ' + t.cantidad + ' ventas</span></div><span>Vendió <b>' + usd(t.ventas) + '</b><br><span class="small">' + Object.entries(t.por_pago || {}).map(([k, v]) => esc(k) + ' ' + usd(v)).join(' · ') + '</span></span><span class="small">' + (t.retiro_ini ? 'Al abrir había ' + usd(t.contado_ini) + ', se retiraron ' + usd(t.retiro_ini) + ' → arrancó con ' + usd(t.fondo) + '<br>' : '') + 'Debía haber ' + usd(t.efectivo_esperado) + ' (inicial ' + usd(t.fondo) + ' + efectivo ' + usd(t.cobros_efectivo) + (t.gastos_efectivo ? ' − gastos ' + usd(t.gastos_efectivo) : '') + (t.retiros ? ' − retiros ' + usd(t.retiros) : '') + ') · contó ' + usd(t.efectivo_contado) + '<br>' + (t.retiro ? 'Se retiraron ' + usd(t.retiro) + ' al cerrar · ' : '') + 'quedaron <b>' + usd(t.queda) + '</b> en caja</span><b class="' + (t.diferencia < 0 ? "neg" : "pos") + '">' + (t.diferencia === 0 ? "Justo" : (t.diferencia > 0 ? "Sobra " : "Falta ") + usd(Math.abs(t.diferencia))) + '</b><span class="trv">Ver lo vendido ▾</span></summary>' + detTurno(t) + '</details>').join("") + '</div>' : '<p class="small">Todavía no hay turnos cerrados.</p>') + '</div>';
   }
   $("sec").innerHTML = h;
   const tc = $("tc"); if (tc) tc.addEventListener("input", () => { const c = calcT(TURNO), v = parseFloat(tc.value), d = $("tdif"); if (isNaN(v)) { d.textContent = "—"; d.className = ""; return; } const x = r2(v - c.esp); d.textContent = x === 0 ? "Justo" : (x > 0 ? "Sobra " : "Falta ") + usd(Math.abs(x)); d.className = x < 0 ? "neg" : "pos"; });
@@ -1012,7 +1095,8 @@ Object.assign(A, {
   vCobrar: async el => { if (!VC.length) return; const t = vTot(); if (/efectivo/i.test(VP) && VREC !== "" && parseFloat(VREC) < t) { toast("Falta plata: paga con menos que el total"); return; }
     el.disabled = true; const j = await run("sale", {items:VC.map(l => ({id:l.id, q:l.q})), pago:VP});
     if (j) { const vu = /efectivo/i.test(VP) && VREC !== "" ? r2(parseFloat(VREC) - t) : null; VC = []; VREC = ""; VQ = ""; vVen(); toast("Venta cobrada · " + usd(t) + (vu ? " · Vuelto " + usd(vu) : "")); } else el.disabled = false; },
-  tOpen: async () => { const v = $("tf").value.trim(); if (await run("shift_open", {fondo:v === "" ? "" : Math.max(0, parseFloat(v) || 0)}, "Turno abierto")) { tab = "ven"; panel(); } },
+  tOpen: async () => { const v = $("tf").value.trim(), rr = Math.max(0, parseFloat(($("tfr") || {}).value) || 0), para = $("tpara") ? $("tpara").value : ""; if (v !== "" && rr > parseFloat(v)) { toast("No te podés llevar más de lo que hay"); return; }
+    if (await run("shift_open", {fondo:v === "" ? "" : Math.max(0, parseFloat(v) || 0), retiro:rr, para}, "Turno abierto" + (rr ? " · retiro de " + usd(rr) + " registrado" : ""))) { tab = esDueno() && para !== "dueno" ? "tur" : "ven"; panel(); } },
   cRetE: async () => { const m = parseFloat($("rem").value); if (!(m > 0)) { toast("Escribí el monto"); return; } if (await run("cash_move", {mov:{tipo:"retiro_efectivo", monto:m, nota:"Retiro de la dueña"}}, "Retiro registrado")) vCajaT(); },
   cRetD: async () => { const m = parseFloat($("rdv").value); if (!(m > 0)) { toast("Escribí el monto"); return; } if (await run("cash_move", {mov:{tipo:"retiro_digital", medio:$("rdm").value, monto:m}}, "Retiro registrado")) vCajaT(); },
   tExp: async () => { const m = parseFloat($("tgm").value); if (!(m > 0)) { toast("Escribí el monto"); return; } if (await run("shift_expense", {gasto:{monto:m, descripcion:$("tgd").value || "Salida de caja", categoria:"Mercadería"}}, "Salida registrada")) (tab === "cja" ? vCajaT : vTur)(); },
