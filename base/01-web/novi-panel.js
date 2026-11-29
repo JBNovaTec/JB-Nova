@@ -38,7 +38,7 @@
     return d.products.filter(function (p) {
       if (num !== null && /^\d+$/.test(String(p.codigo || "")) && +p.codigo === num) return true;
       var n = norm(pn(p) + " " + (p.codigo || ""));
-      return q.split(" ").every(function (w) { return n.indexOf(w) >= 0; });
+      return q.split(" ").every(function (w) { return n.indexOf(w) >= 0 || (w.length > 4 && /es$/.test(w) && n.indexOf(w.slice(0, -2)) >= 0) || (w.length > 3 && /s$/.test(w) && n.indexOf(w.slice(0, -1)) >= 0); });
     }).slice(0, 6);
   }
   var A = {
@@ -166,7 +166,30 @@
         '\n\n<span class="q"><button data-nvr="mail:hoy">📧 Hoy al correo</button><button data-nvr="mail:ayer">📧 Ayer al correo</button><button data-nvr="mail:semana">📧 Semana al correo</button><button data-nvr="wa:hoy">📱 Hoy al WhatsApp</button><button data-nvr="wa:semana">📱 Semana al WhatsApp</button></span>' +
         (d.config.reporte_cierre !== "NO" ? "\n\n✅ Además te llega un correo cada vez que se cierra un turno." : "") + (d.config.reporte_diario !== "NO" ? "\n✅ Y el resumen del día anterior todas las mañanas." : "");
     },
-    ayuda: function () { return "Preguntame cosas como:\n• ¿Cuánto vendí hoy?\n• ¿Cómo va el turno?\n• ¿Cómo cerraron las cajas?\n• ¿Qué cajero vendió más?\n• ¿Qué tengo que reponer?\n• ¿A qué hora se vende más?\n• Precio del alfajor · código 0005\n• ¿Cuánto me queda este mes?\n• ¿Cómo vengo vs. la semana pasada?\n• ¿Qué productos no se venden?\n• ¿Cuáles me dejan poca ganancia?\n• ¿Cómo me pagan los clientes?\n• Mandame el reporte al celu / al correo"; }
+    cobrar: function (d, txt) {
+      var t = norm(String(txt).replace(/[+,]/g, " mas ")), paga = null, mp = /paga(?:n)? con (\d[\d.]*)/.exec(t);
+      if (mp) { paga = +mp[1].replace(/\./g, ""); t = t.replace(mp[0], " "); }
+      t = t.replace(/\b(el|la|los|las|un|una|unos|unas|cliente|quiere|lleva|llevan|cuanto|le|cobro|cobrar|cobra|es|son|total|suma|sumame|me|da|de|del|que|precio|x)\b/g, function (w) { return w === "x" ? " x" : " "; });
+      var partes = t.split(/\s+(?:mas|y)\s+|\+|,/).map(function (x) { return x.trim(); }).filter(Boolean), L = [], nf = [];
+      var nums = { uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
+      partes.forEach(function (pt) {
+        var q = 1, w = pt.split(" ").filter(Boolean);
+        // cantidad: "2 0002", "0002 x2", "dos alfajores"
+        var xi = w.findIndex(function (z) { return /^x\d+$/.test(z); }); if (xi >= 0) { q = +w[xi].slice(1); w.splice(xi, 1); }
+        else if (w.length > 1 && (/^\d{1,2}$/.test(w[0]) || nums[w[0]])) { q = nums[w[0]] || +w[0]; w.shift(); }
+        else if (w.length > 1 && w[w.length - 2] === "x") { q = +w[w.length - 1] || 1; w.splice(-2, 2); }
+        var k = w.join(" "), p = null;
+        if (/^\d+$/.test(k)) p = d.products.filter(function (x) { return /^\d+$/.test(String(x.codigo || "")) && +x.codigo === +k; })[0];
+        if (!p && k) p = buscarProd(d, k)[0];
+        if (p) { var ex = L.filter(function (l) { return l.p === p; })[0]; if (ex) ex.q += q; else L.push({ p: p, q: q }); } else if (k) nf.push(k);
+      });
+      if (!L.length) return "No encontré esos productos 🤔\nEscribilos con el código, por ejemplo: «0002 + 0008 + 2 0015» o «2 alfajores y una gaseosa».";
+      var tot = L.reduce(function (a, l) { return a + l.p.precio * l.q; }, 0);
+      return "🧾 <b>Cobrale " + m(tot) + "</b>\n" + L.map(function (l) { return "• " + (l.q > 1 ? l.q + " × " : "") + (l.p.codigo ? l.p.codigo + " " : "") + esc(pn(l.p)) + ": " + m(l.p.precio * l.q) + (l.p.stock < l.q ? " ⚠️ stock " + l.p.stock : ""); }).join("\n") +
+        (paga !== null ? (paga >= tot ? "\n\n💵 Paga con " + m(paga) + " → vuelto <b>" + m(paga - tot) + "</b>" : "\n\n⚠️ Con " + m(paga) + " no alcanza: faltan " + m(tot - paga)) : "\n\n<small>Tip: agregá «paga con 5000» y te calculo el vuelto.</small>") +
+        (nf.length ? "\n\n<small>No encontré: " + esc(nf.join(", ")) + "</small>" : "");
+    },
+    ayuda: function () { return "Preguntame cosas como:\n• ¿Cuánto vendí hoy?\n• ¿Cómo va el turno?\n• ¿Cómo cerraron las cajas?\n• ¿Qué cajero vendió más?\n• ¿Qué tengo que reponer?\n• ¿A qué hora se vende más?\n• Precio del alfajor · código 0005\n• Cuánto le cobro: 0002 + 0008 + 2 0015 (paga con 10000)\n• ¿Cuánto me queda este mes?\n• ¿Cómo vengo vs. la semana pasada?\n• ¿Qué productos no se venden?\n• ¿Cuáles me dejan poca ganancia?\n• ¿Cómo me pagan los clientes?\n• Mandame el reporte al celu / al correo"; }
   };
   var INT = [
     ["mp", ["mercado pago", "mp", "saldo", "cuenta", "cuentas", "acumulado", "en la caja", "quedo", "quedaron", "retire", "retiro"]],
@@ -195,12 +218,13 @@
   ];
   function intent(t) {
     if (/^\d{1,6}$/.test(t)) return "precio";
+    if (/\b(cobro|cobrar|cobra|cuanto es|cuanto son|sumame|suma|vuelto|paga con|le cobro)\b/.test(t) || (t.match(/\b\d{3,6}\b/g) || []).length >= 2 || /\b\d{3,6}\b.*\b(mas|\+)\b/.test(t)) return "cobrar";
     var best = null, sc = 0;
     INT.forEach(function (x) { var s = 0; x[1].forEach(function (w) { if ((" " + t + " ").indexOf(" " + w) >= 0) s += w.split(" ").length + 1; }); if (s > sc) { sc = s; best = x[0]; } });
     if (!best) { var d = D(); if (d && buscarProd(d, t).length) return "precio"; }
     return best;
   }
-  var BTNS = [["📊 Ventas de hoy", "hoy"], ["🟢 Turno actual", "turno"], ["💵 Cierres de caja", "cierres"], ["👥 Cajeros", "cajeros"], ["⚠️ Para reponer", "stock"], ["🛒 Lista proveedor", "compra"], ["🏆 Más vendido", "top"], ["⏰ Horarios pico", "horas"], ["💸 Este mes", "mes"], ["📈 Vs. semana pasada", "comparar"], ["😴 No se venden", "quietos"], ["💰 Ganancia x producto", "margen"], ["💙 Saldo Mercado Pago", "mp"], ["📩 Mandar reporte", "reporte"]];
+  var BTNS = [["📊 Ventas de hoy", "hoy"], ["🟢 Turno actual", "turno"], ["💵 Cierres de caja", "cierres"], ["👥 Cajeros", "cajeros"], ["⚠️ Para reponer", "stock"], ["🛒 Lista proveedor", "compra"], ["🏆 Más vendido", "top"], ["⏰ Horarios pico", "horas"], ["💸 Este mes", "mes"], ["📈 Vs. semana pasada", "comparar"], ["😴 No se venden", "quietos"], ["💰 Ganancia x producto", "margen"], ["💙 Saldo Mercado Pago", "mp"], ["📩 Mandar reporte", "reporte"], ["❓ Qué te puedo preguntar", "ayuda"]];
 
   var css = "#nvp{position:fixed;right:14px;bottom:calc(84px + env(safe-area-inset-bottom,0));z-index:35;font-family:inherit}" +
     "#nvp .fab{width:60px;height:60px;border-radius:50%;border:0;padding:0;background:#10141c;display:grid;place-items:center;box-shadow:0 0 0 2px var(--nvp),0 8px 24px #0006;position:relative;cursor:pointer;animation:nvpIn .5s ease}" +
@@ -209,14 +233,22 @@
     "@keyframes nvpIn{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}" +
     "#nvp .bx{position:absolute;right:0;bottom:72px;width:min(380px,calc(100vw - 20px));height:min(540px,calc(100vh - 180px));background:#fff;color:#111;border:1px solid rgba(0,0,0,.1);border-radius:18px;display:none;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px #0005}#nvp.open .bx{display:flex}" +
     "#nvp .hd{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--nvp);color:#fff}#nvp .hd b{display:block;font-size:16px}#nvp .hd small{opacity:.85;font-size:12px}#nvp .hd button{margin-left:auto;background:#fff3;border:0;color:#fff;border-radius:8px;width:32px;height:32px;cursor:pointer}" +
-    "#nvp .ms{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px;background:#f6f7fb}#nvp .m{max-width:90%;padding:9px 12px;border-radius:14px;white-space:pre-line;font-size:14px;line-height:1.45}#nvp .m.n{background:#fff;border:1px solid rgba(0,0,0,.06);align-self:flex-start}#nvp .m.u{background:var(--nvp);color:#fff;align-self:flex-end}" +
-    "#nvp .m .q{margin-top:6px}#nvp .m small{color:#666}#nvp .q{display:flex;flex-wrap:wrap;gap:6px}#nvp .q button{border:1px solid var(--nvp);background:#fff;color:#111;border-radius:99px;padding:6px 11px;font-size:13px;cursor:pointer}#nvp form{display:flex;gap:6px;padding:8px;border-top:1px solid rgba(0,0,0,.08)}#nvp input{flex:1;padding:10px 12px;border-radius:99px;border:1px solid rgba(0,0,0,.15);font-size:15px}#nvp form button{border:0;background:var(--nvp);color:#fff;border-radius:99px;padding:0 16px;font-weight:700;cursor:pointer}";
+    "#nvp .ms{flex:1;overflow:auto;position:relative;padding:12px;display:flex;flex-direction:column;gap:8px;background:#f6f7fb}#nvp .m{max-width:90%;padding:9px 12px;border-radius:14px;white-space:pre-line;font-size:14px;line-height:1.45}#nvp .m.n{background:#fff;border:1px solid rgba(0,0,0,.06);align-self:flex-start}#nvp .m.u{background:var(--nvp);color:#fff;align-self:flex-end}" +
+    "#nvp .qk{background:#fff;border-bottom:1px solid rgba(0,0,0,.08)}#nvp .qk>button{width:100%;display:flex;justify-content:space-between;align-items:center;background:none;border:0;padding:10px 14px;font:600 14px inherit;color:#111;cursor:pointer}#nvp .qk>button span{transition:transform .2s}#nvp .qk.on>button span{transform:rotate(180deg)}#nvp .qkl{display:none;padding:0 12px 12px;max-height:210px;overflow:auto}#nvp .qk.on .qkl{display:flex}#nvp .m .q{margin-top:6px}#nvp .m small{color:#666}#nvp .q{display:flex;flex-wrap:wrap;gap:6px}#nvp .q button{border:1px solid var(--nvp);background:#fff;color:#111;border-radius:99px;padding:6px 11px;font-size:13px;cursor:pointer}#nvp form{display:flex;gap:6px;padding:8px;border-top:1px solid rgba(0,0,0,.08)}#nvp input{flex:1;padding:10px 12px;border-radius:99px;border:1px solid rgba(0,0,0,.15);font-size:15px}#nvp form button{border:0;background:var(--nvp);color:#fff;border-radius:99px;padding:0 16px;font-weight:700;cursor:pointer}";
   var st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
   var root = document.createElement("div"); root.id = "nvp"; root.style.display = "none"; document.body.appendChild(root);
   var last = 0;
-  function msg(c, h) { var e = document.createElement("div"); e.className = "m " + c; e.innerHTML = h; $("nvpm").appendChild(e); $("nvpm").scrollTop = 1e6; }
-  function btns() { [].forEach.call($("nvpm").querySelectorAll(":scope > .q"), function (x) { x.remove(); }); var q = document.createElement("div"); q.className = "q"; q.innerHTML = BTNS.map(function (b) { return '<button data-nvp="' + b[1] + '">' + b[0] + "</button>"; }).join(""); $("nvpm").appendChild(q); $("nvpm").scrollTop = 1e6; }
-  function answer(k, txt) { var d = D(); if (!d) return; last = Date.now(); msg("n", (A[k] || function () { return "Eso todavía no lo sé responder 🤔\n\n" + A.ayuda(); })(d, txt || "")); btns(); }
+  var IDLE = 3 * 60e3, ultU = null;
+  // Mensajes: la pregunta baja al fondo; la respuesta se muestra desde su comienzo (sin tener que subir)
+  function msg(c, h) {
+    var box = $("nvpm"), e = document.createElement("div"); e.className = "m " + c; e.innerHTML = h; box.appendChild(e); last = Date.now();
+    if (c === "u") { ultU = e; box.scrollTop = box.scrollHeight; }
+    else { var top = (ultU && ultU.parentNode ? ultU.offsetTop : e.offsetTop) - 8; box.scrollTop = e.offsetHeight + (e.offsetTop - top) > box.clientHeight ? top : box.scrollHeight; }
+  }
+  function qk(on) { var q = root.querySelector(".qk"); if (q) q.classList.toggle("on", on === undefined ? !q.classList.contains("on") : on); }
+  function btns() {}
+  function answer(k, txt) { var d = D(); if (!d) return; msg("n", (A[k] || function () { return "No te entendí 🤔\nTocá <b>💡 Preguntas rápidas</b> arriba o escribí «ayuda»."; })(d, txt || "")); }
+  function reiniciar() { $("nvpm").innerHTML = ""; ultU = null; msg("n", saludo(D())); qk(true); }
   function saludo(d) {
     var h = new Date().getHours(), s = h < 12 ? "¡Buen día!" : h < 20 ? "¡Buenas tardes!" : "¡Buenas noches!", v = ventas(d, hoy0()), bajo = d.products.filter(function (p) { return p.activo !== false && p.stock <= (p.minimo || 0); }).length;
     return s + " Soy <b>Novi</b> 👋\nHoy " + (ar() ? "llevás" : "llevas") + " <b>" + m(v.t) + "</b> en " + v.n + " ventas." + (d.turno ? "\nTurno abierto: " + esc(d.turno.nombre) + "." : "") + (bajo ? "\n⚠️ Hay " + bajo + " producto(s) para reponer." : "") + "\n\n¿Qué querés saber?";
@@ -230,12 +262,16 @@
     var bajo = d.products.filter(function (p) { return p.activo !== false && p.stock <= (p.minimo || 0); }).length;
     if (!root.innerHTML) {
       var av = function (col, sz) { return window.NoviAvatar ? NoviAvatar.svg({ color: col, rubro: "bodega", size: sz }) : "🤖"; };
-      root.innerHTML = '<span class="tip">¿Cómo va el negocio? Preguntame 💬</span><button class="fab" id="nvpf" aria-label="Abrir a Novi">' + av(c, 52) + '<span id="nvpb"></span></button><div class="bx"><div class="hd">' + av("#ffffff", 40) + '<div><b>Novi</b><small>Tu asistente del negocio</small></div><button id="nvpx" aria-label="Cerrar">✕</button></div><div class="ms" id="nvpm"></div><form id="nvpfm"><input id="nvpi" placeholder="Escribí tu pregunta…" autocomplete="off"><button>Enviar</button></form></div>';
+      root.innerHTML = '<span class="tip">¿Cómo va el negocio? Preguntame 💬</span><button class="fab" id="nvpf" aria-label="Abrir a Novi">' + av(c, 52) + '<span id="nvpb"></span></button><div class="bx"><div class="hd">' + av("#ffffff", 40) + '<div><b>Novi</b><small>Tu asistente del negocio</small></div><button id="nvpx" aria-label="Cerrar">✕</button></div><div class="qk"><button type="button" id="nvpq">💡 Preguntas rápidas <span>▾</span></button><div class="qkl q">' + BTNS.map(function (b) { return '<button data-nvp="' + b[1] + '">' + b[0] + "</button>"; }).join("") + '</div></div><div class="ms" id="nvpm"></div><form id="nvpfm"><input id="nvpi" placeholder="Escribí tu pregunta…" autocomplete="off"><button>Enviar</button></form></div>';
       setTimeout(function () { var t = root.querySelector(".tip"); if (t) t.style.display = "none"; }, 7000);
-      $("nvpf").onclick = function () { root.classList.toggle("open"); if (root.classList.contains("open") && (Date.now() - last > 5 * 60e3 || !$("nvpm").children.length)) { $("nvpm").innerHTML = ""; msg("n", saludo(D())); btns(); last = Date.now(); } if (root.classList.contains("open") && matchMedia("(hover:hover)").matches) $("nvpi").focus(); };
+      $("nvpf").onclick = function () { root.classList.toggle("open"); if (root.classList.contains("open") && (Date.now() - last > IDLE || !$("nvpm").children.length)) reiniciar(); if (root.classList.contains("open") && matchMedia("(hover:hover)").matches) $("nvpi").focus(); };
       $("nvpx").onclick = function () { root.classList.remove("open"); };
-      root.addEventListener("click", function (e) { var r = e.target.closest("[data-nvr]"); if (r) { msg("u", esc(r.textContent)); enviar(r.dataset.nvr); return; } var b = e.target.closest("[data-nvp]"); if (!b) return; msg("u", esc(b.textContent)); answer(b.dataset.nvp); });
-      $("nvpfm").onsubmit = function (e) { e.preventDefault(); var v = $("nvpi").value.trim(); if (!v) return; msg("u", esc(v)); $("nvpi").value = ""; answer(intent(norm(v)) || "x", v); };
+      $("nvpq").onclick = function () { qk(); };
+      $("nvpi").addEventListener("input", function () { last = Date.now(); });
+      // 3 minutos sin hablar: la charla vuelve a empezar
+      setInterval(function () { if (root.classList.contains("open") && $("nvpm").children.length > 1 && Date.now() - last > IDLE && !$("nvpi").value) reiniciar(); }, 15000);
+      root.addEventListener("click", function (e) { var r = e.target.closest("[data-nvr]"); if (r) { msg("u", esc(r.textContent)); enviar(r.dataset.nvr); return; } var b = e.target.closest("[data-nvp]"); if (!b) return; qk(false); msg("u", esc(b.textContent)); answer(b.dataset.nvp); });
+      $("nvpfm").onsubmit = function (e) { e.preventDefault(); var v = $("nvpi").value.trim(); if (!v) return; qk(false); msg("u", esc(v)); $("nvpi").value = ""; answer(intent(norm(v)) || "x", v); };
     }
     $("nvpb").innerHTML = bajo ? "<i>" + bajo + "</i>" : "";
   }
