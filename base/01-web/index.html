@@ -139,6 +139,23 @@ table.tb{border-collapse:collapse;width:100%;min-width:680px}
 .subnav{display:flex;gap:8px;align-items:center;margin-left:auto}.subnav .btn{padding:7px 10px;font-size:13px}
 @media (max-width:640px){.hero{grid-template-columns:1fr}.hero img.hl{display:none}.logo img{height:30px}.logo b{font-size:16px}.pr2 b{font-size:19px}}
 .credit,.mark{cursor:pointer}.mark{pointer-events:auto!important}.credit:hover{opacity:.85}select.var{width:100%;margin:6px 0;padding:9px 10px;border-radius:9px;border:1px solid var(--bd);background:var(--bg);color:var(--tx)}.jbp h3{margin:16px 0 4px;font-family:var(--hd)}.jbp ul{margin:4px 0;padding-left:20px}
+.pos{display:grid;grid-template-columns:1.5fr 1fr;gap:14px;align-items:start}
+.vbar{display:none}
+@media(max-width:860px){.pos{grid-template-columns:1fr}.vbar{position:fixed;left:10px;right:10px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:30;display:flex;align-items:center;gap:10px;background:var(--nav,#0f172a);color:#fff;border-radius:16px;padding:10px 10px 10px 16px;box-shadow:0 10px 30px rgba(0,0,0,.3)}.vbar b{font-size:20px;margin-left:auto}.vbar .btn{padding:10px 16px}#sec{padding-bottom:90px}}
+.vbar:empty{display:none!important}
+#vq,#sq{width:100%;font-size:17px;padding:13px 14px;border-radius:12px}
+.vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:12px}
+.vp{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid rgba(0,0,0,.1);background:#fff;border-radius:12px;padding:10px;cursor:pointer;font:inherit;color:inherit;transition:transform .1s,box-shadow .15s}
+.vp:hover{box-shadow:0 4px 14px rgba(0,0,0,.1)}.vp:active{transform:scale(.97)}
+.vp span{font-size:22px}.vp b{font-size:14px;line-height:1.2}.vp em{font-style:normal;font-weight:800;color:var(--ac)}.vp small{font-size:11px;opacity:.6}.vp.out{opacity:.55}
+.vl{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px dashed rgba(0,0,0,.1)}
+.vl small{display:block;opacity:.6;font-size:12px}
+.vq{display:flex;align-items:center;gap:6px}.vq button{width:30px;height:30px;border-radius:50%;border:1px solid rgba(0,0,0,.15);background:#fff;font-size:17px;cursor:pointer}
+.vtot{display:flex;justify-content:space-between;align-items:baseline;margin:12px 0}.vtot b{font-size:30px}
+.vpg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.vvu{display:flex;flex-direction:column;justify-content:flex-end}.vvu b{font-size:22px}
+.vgo{width:100%;font-size:18px;padding:15px}.vgo[disabled]{opacity:.45}
+.vban{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.35);border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:14px}
 </style>
 </head>
 <body>
@@ -171,17 +188,17 @@ const SITE_MAYOR = /\/mayorista\/?$/.test(location.pathname); let mayor = SITE_M
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const r2 = n => Math.round(n * 100) / 100;
-const usd = n => "$" + Number(n || 0).toFixed(2);
-const bs = n => "Bs. " + (Number(n || 0) * C.tasa).toLocaleString("es-VE", {minimumFractionDigits:2, maximumFractionDigits:2});
+const usd = n => { const v = Number(n || 0); return (C && C.pais === "AR") ? (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString("es-AR", {minimumFractionDigits:v % 1 ? 2 : 0, maximumFractionDigits:2}) : "$" + v.toFixed(2); };
+const bs = n => (C && C.pais === "AR") ? "" : "Bs. " + (Number(n || 0) * C.tasa).toLocaleString("es-VE", {minimumFractionDigits:2, maximumFractionDigits:2});
 const pad = n => String(n).padStart(2, "0");
 function dkey(v){ if (typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v)) return v; const d = new Date(v); return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate()); }
-const fdt = v => { const t = typeof v === 'string' && v.indexOf('T') > 0 ? Date.parse(v) : NaN; if (isNaN(t)) return fdate(v); const o = {timeZone:'America/Caracas'}, f = new Date(t).toLocaleDateString('en-GB', Object.assign({day:'2-digit',month:'2-digit',year:'numeric'}, o)), h = new Date(t).toLocaleTimeString('en-US', Object.assign({hour:'numeric',minute:'2-digit',hour12:true}, o)); return f + ' · ' + h.toLowerCase(); };
+const fdt = v => { const t = typeof v === 'string' && v.indexOf('T') > 0 ? Date.parse(v) : NaN; if (isNaN(t)) return fdate(v); const o = {timeZone:C && C.pais === 'AR' ? 'America/Argentina/Buenos_Aires' : 'America/Caracas'}, f = new Date(t).toLocaleDateString('en-GB', Object.assign({day:'2-digit',month:'2-digit',year:'numeric'}, o)), h = new Date(t).toLocaleTimeString('en-US', Object.assign({hour:'numeric',minute:'2-digit',hour12:true}, o)); return f + ' · ' + h.toLowerCase(); };
 const fdate = v => { const k = dkey(v).split("-"); return k[2] + "/" + k[1] + "/" + k[0]; };
 const tot = it => r2(it.reduce((a, i) => a + i.p * i.q, 0));
-const isBs = m => PBS.includes(m);
+const isBs = m => !(C && C.pais === "AR") && PBS.includes(m);
 const unit = (p, pg, may) => may ? (p.mayor > 0 ? p.mayor : 0) : (isBs(pg) ? (p.bcv || p.precio) : p.precio);
-const bsx = n => "Bs. " + (Number(n || 0) * C.tasa).toLocaleString("es-VE", {minimumFractionDigits:2, maximumFractionDigits:2});
-const money = n => usd(n) + ' <span class="small">· ' + bs(n) + '</span>';
+const bsx = n => (C && C.pais === "AR") ? "" : "Bs. " + (Number(n || 0) * C.tasa).toLocaleString("es-VE", {minimumFractionDigits:2, maximumFractionDigits:2});
+const money = n => (C && C.pais === "AR") ? usd(n) : usd(n) + ' <span class="small">· ' + bs(n) + '</span>';
 
 let C = {negocio:"Mi Negocio", intro:"", tasa:1, whatsapp:"", entregas:[], pagos:[]};
 const MOD = k => !C || C["mod_" + k] !== "NO";
@@ -196,7 +213,7 @@ function modApply(){
   const hide = (sel, on) => document.querySelectorAll(sel).forEach(e => e.style.display = on ? "none" : "");
   const cr = !MOD("credito"), sa = !MOD("sabores"), ma = !MOD("mayorista"), ti = !MOD("tienda");
   hide('[data-a="credSet"],[data-a="payForm"],.chip[data-v="Crédito"]', cr);
-  document.querySelectorAll(".kpi").forEach(k => { if (/Por cobrar/.test(k.textContent)) k.style.display = cr ? "none" : ""; });
+  document.querySelectorAll(".kpi").forEach(k => { if (/Por cobrar/.test(k.textContent)) k.style.display = cr ? "none" : ""; if (/Pedidos pendientes/.test(k.textContent)) k.style.display = ti ? "none" : ""; });
   document.querySelectorAll("#sec .box").forEach(b => { const h = b.querySelector("h3"); if (!h) return; const t = h.textContent;
     if (/cuotas por cobrar/i.test(t)) b.style.display = cr ? "none" : "";
     if (/Compra mayorista/.test(t)) b.style.display = ma ? "none" : "";
@@ -250,7 +267,7 @@ async function api(action, data){
   const r = await fetch(API_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify(body)});
   const j = await r.json(); if (!j.ok) throw new Error(j.error || "Error del servidor"); return j;
 }
-function apply(j){ if (j.clientes) CL = j.clientes; if (j.codigos) CODS = j.codigos; if (j.config) { C = j.config; syncCfg(); } if (j.products) P = j.products; if (j.orders) O = j.orders; if (j.expenses) E = j.expenses; if (j.cierres) K = j.cierres; }
+function apply(j){ if (j.clientes) CL = j.clientes; if (j.codigos) CODS = j.codigos; if (j.config) { C = j.config; syncCfg(); } if (j.products) P = j.products; if (j.orders) O = j.orders; if (j.expenses) E = j.expenses; if (j.cierres) K = j.cierres; if (j.yo) ME = j.yo; if (j.turno !== undefined) TURNO = j.turno; if (j.turnos) TS = j.turnos; if (j.usuarios) US = j.usuarios; }
 async function run(action, data, msg){
   try { const j = await api(action, data); apply(j); if (msg) toast(msg); return j; }
   catch(err){ toast(err.message || "No se pudo completar. Revisá la conexión."); return null; }
@@ -275,7 +292,14 @@ function seedDemo(){
 function dsave(){ try { localStorage.setItem(LSK, JSON.stringify(D)); } catch(e){} }
 function dsync(){ try { const x = JSON.parse(localStorage.getItem(LSK)); if (x && x.products) D = x; } catch(e){} }
 function dload(){ if (D) return; try { D = JSON.parse(localStorage.getItem(LSK)); } catch(e){ D = null; } if (!D || !D.products) { D = seedDemo(); dsave(); } }
-function snap(){ return {ok:true, config:D.config, products:D.products, orders:D.orders, expenses:D.expenses, cierres:D.cierres, codigos:D.codigos, clientes:D.clientes || []}; }
+let DYO = {id:"dueno", nombre:"Dueño", rol:"dueno"};
+const dTurno = () => (D.turnos || []).find(t => t.estado === "Abierto") || null;
+function snap(){
+  const ab = dTurno(), yo = DYO;
+  if (yo.rol !== "dueno") { const mio = ab && String(ab.usuario) === String(yo.id) ? ab : null;
+    return {ok:true, yo, config:D.config, products:D.products.map(p => { const c = Object.assign({}, p); delete c.costo; return c; }), turno:ab, orders:mio ? D.orders.filter(o => o.turno === mio.id) : [], expenses:mio ? D.expenses.filter(g => g.turno === mio.id) : [], turnos:[], usuarios:[], cierres:[], codigos:[], clientes:[]}; }
+  return {ok:true, yo, turno:ab, turnos:D.turnos || [], usuarios:(D.users || []).map(u => ({id:u.id, nombre:u.nombre, rol:u.rol, activo:u.activo})), config:D.config, products:D.products, orders:D.orders, expenses:D.expenses, cierres:D.cierres, codigos:D.codigos, clientes:D.clientes || []};
+}
 const cliMay = c => (D.codigos || []).find(x => x.codigo.toUpperCase() === String(c || "").trim().toUpperCase());
 function cl(s, n){ return String(s == null ? "" : s).trim().slice(0, n); }
 function local(b){
@@ -295,7 +319,8 @@ function local(b){
     D.orders.push({id, fecha:new Date().toISOString(), cliente:cl(b.cliente,80), telefono:cl(b.telefono,30), entrega:cl(b.entrega,40), direccion:cl(b.direccion,160), pago:cl(b.pago,40), tipo:cm ? "Mayorista" : (isBs(b.pago) ? "Detal · Bs (BCV)" : "Detal · Divisas"), items, total:tot(items), estado:"Pendiente", fecha_pago:""});
     dsave(); return {ok:true, id, items, total:tot(items), tipo:D.orders[D.orders.length-1].tipo, fecha:D.orders[D.orders.length-1].fecha, config:D.config};
   }
-  if (b.pin !== D.pin) throw new Error("PIN incorrecto");
+  { const u = (D.users || []).find(x => x.pin === b.pin && x.activo); if (b.pin === D.pin) DYO = {id:"dueno", nombre:"Dueño", rol:"dueno"}; else if (u) DYO = {id:String(u.id), nombre:u.nombre, rol:"cajero"}; else throw new Error("PIN incorrecto"); }
+  if (DYO.rol !== "dueno" && !["load","pulse","sale","shift_open","shift_close","shift_expense"].includes(a)) throw new Error("Tu usuario no tiene permiso para esto. Pedíselo al dueño.");
   if (a === "pulse") { dsync(); const l = D.orders.slice().sort((x, y) => Date.parse(y.fecha) - Date.parse(x.fecha))[0]; return {ok:true, ult:l ? l.id : "", t:l ? Date.parse(l.fecha) : 0}; }
   if (a === "load") { dsync(); return snap(); }
   if (a === "order_del") {
@@ -356,9 +381,36 @@ function local(b){
   if (a === "stock_adjust") { const p = D.products.find(x => x.id === b.id); p.stock = Math.max(0, p.stock + Math.floor(+b.delta)); dsave(); return snap(); }
   if (a === "expense_add") { const e = b.expense; if (!(+e.monto > 0)) throw new Error("Monto inválido"); D.expenses.push({id:Date.now(), fecha:dkey(e.fecha), categoria:cl(e.categoria,40), descripcion:cl(e.descripcion,160), monto:r2(+e.monto), pago:cl(e.pago,20) || "Efectivo"}); dsave(); return snap(); }
   if (a === "expense_del") { D.expenses = D.expenses.filter(x => x.id !== b.id); dsave(); return snap(); }
-  if (a === "config_save") { const c = b.config; D.config = {negocio:cl(c.negocio,60) || "Tienda", intro:cl(c.intro,600), titulo:cl(c.titulo,80), tasa:+c.tasa > 0 ? +c.tasa : D.config.tasa, whatsapp:String(c.whatsapp || "").replace(/\D/g,""), entregas:c.entregas, pagos:c.pagos, min_mayor:Math.max(1, +c.min_mayor || 5)}; ["legal","rif","correo","instagram","tiktok","lema","ciudad","color","logo_url","mod_tienda","mod_mayorista","mod_credito","mod_sabores"].forEach(k => { if (c[k] !== undefined) D.config[k] = cl(c[k], 200); }); dsave(); return snap(); }
+  if (a === "config_save") { const c = b.config; D.config = {negocio:cl(c.negocio,60) || "Tienda", intro:cl(c.intro,600), titulo:cl(c.titulo,80), tasa:+c.tasa > 0 ? +c.tasa : D.config.tasa, whatsapp:String(c.whatsapp || "").replace(/\D/g,""), entregas:c.entregas, pagos:c.pagos, min_mayor:Math.max(1, +c.min_mayor || 5)}; ["legal","rif","correo","instagram","tiktok","lema","ciudad","color","logo_url","mod_tienda","mod_mayorista","mod_credito","mod_sabores","pais","mod_turnos"].forEach(k => { if (c[k] !== undefined) D.config[k] = cl(c[k], 200); }); dsave(); return snap(); }
   if (a === "close_save") { const c = b.cierre; D.cierres = D.cierres.filter(x => x.fecha !== c.fecha); D.cierres.push(c); dsave(); return snap(); }
   if (a === "reset") { D = seedDemo(); dsave(); return snap(); }
+  if (a === "user_save") { D.users = D.users || []; const u = b.usuario || {}, nombre = cl(u.nombre, 40), pn = String(u.pin || "").trim();
+    if (!nombre) throw new Error("Escribí el nombre");
+    if (pn) { if (!/^\d{4,8}$/.test(pn)) throw new Error("El PIN debe tener de 4 a 8 números"); if (pn === D.pin || D.users.some(x => x.pin === pn && x.id !== u.id)) throw new Error("Ese PIN ya lo usa otra persona"); }
+    if (u.id) { const ex = D.users.find(x => x.id === u.id); ex.nombre = nombre; if (pn) ex.pin = pn; ex.activo = u.activo !== "NO"; }
+    else { if (!pn) throw new Error("Poné un PIN para el usuario"); D.users.push({id:Math.max(0, ...D.users.map(x => x.id)) + 1, nombre, pin:pn, rol:"cajero", activo:true}); }
+    dsave(); return snap(); }
+  if (a === "shift_open") { D.turnos = D.turnos || []; const ab = dTurno();
+    if (ab) { if (String(ab.usuario) === String(DYO.id)) return snap(); throw new Error("Hay un turno abierto de " + ab.nombre + ". Primero tiene que cerrarlo."); }
+    D.turnos.push({id:"T-" + (D.turnos.length + 1), usuario:String(DYO.id), nombre:DYO.nombre, inicio:new Date().toISOString(), fin:"", fondo:Math.max(0, +b.fondo || 0), ventas:0, cobros_efectivo:0, gastos_efectivo:0, efectivo_esperado:0, efectivo_contado:0, diferencia:0, por_pago:{}, cantidad:0, notas:"", estado:"Abierto"}); dsave(); return snap(); }
+  if (a === "shift_expense") { const t = dTurno(); if (!t) throw new Error("No hay un turno abierto"); if (DYO.rol !== "dueno" && String(t.usuario) !== String(DYO.id)) throw new Error("El turno abierto es de " + t.nombre);
+    const m = r2(+((b.gasto || {}).monto)); if (!(m > 0)) throw new Error("Escribí el monto");
+    D.expenses.push({id:Date.now(), fecha:dkey(new Date()), categoria:cl(b.gasto.categoria, 40) || "Otros", descripcion:cl(b.gasto.descripcion, 160) || "Salida de caja", monto:m, pago:"Efectivo", usuario:DYO.nombre, turno:t.id}); dsave(); return snap(); }
+  if (a === "shift_close") { const t = (D.turnos || []).find(x => x.id === b.id && x.estado === "Abierto"); if (!t) throw new Error("Ese turno ya está cerrado");
+    if (DYO.rol !== "dueno" && String(t.usuario) !== String(DYO.id)) throw new Error("Solo " + t.nombre + " o el dueño pueden cerrar este turno");
+    const cn = +b.contado; if (!(cn >= 0)) throw new Error("Escribí el efectivo contado");
+    const vs = D.orders.filter(o => o.turno === t.id && paid(o)), pp = {}; vs.forEach(o => pp[o.pago] = r2((pp[o.pago] || 0) + o.total));
+    const cash = r2(vs.filter(o => /efectivo/i.test(o.pago)).reduce((x, o) => x + o.total, 0)), gef = r2(D.expenses.filter(g => g.turno === t.id).reduce((x, g) => x + g.monto, 0)), esp = r2(t.fondo + cash - gef);
+    Object.assign(t, {fin:new Date().toISOString(), ventas:r2(vs.reduce((x, o) => x + o.total, 0)), cobros_efectivo:cash, gastos_efectivo:gef, efectivo_esperado:esp, efectivo_contado:cn, diferencia:r2(cn - esp), por_pago:pp, cantidad:vs.length, notas:cl(b.notas, 160), estado:"Cerrado"}); dsave(); return snap(); }
+  if (a === "sale") { const t = dTurno();
+    if (D.config.mod_turnos === "SI") { if (!t) throw new Error("Primero abrí tu turno de caja"); if (DYO.rol !== "dueno" && String(t.usuario) !== String(DYO.id)) throw new Error("El turno abierto es de " + t.nombre + ". Tiene que cerrarlo antes de que vendas vos."); }
+    const pg = cl(b.pago, 40); if (!pg) throw new Error("Elegí la forma de pago");
+    const items = (b.items || []).map(l => { const p = D.products.find(x => x.id === l.id), qn = Math.floor(+l.q); if (!p || !(qn > 0)) throw new Error("Producto inválido"); if (!(p.precio > 0)) throw new Error("Falta el precio de " + p.nombre); return {id:p.id, n:pname(p), q:qn, p:p.precio, c:p.costo || 0, m:p.marca || ""}; });
+    if (!items.length) throw new Error("No hay productos en la venta");
+    items.forEach(i => D.products.find(x => x.id === i.id).stock -= i.q);
+    const id = "V-" + (D.orders.reduce((m, x) => Math.max(m, +(/^V-(\d+)$/.exec(x.id) || [0, 0])[1]), 0) + 1), ah = new Date().toISOString();
+    D.orders.push({id, fecha:ah, cliente:"Mostrador", telefono:"", entrega:"Mostrador", direccion:"", pago:pg, tipo:"Mostrador", items, total:tot(items), estado:"Pagado", fecha_pago:ah, usuario:DYO.nombre, turno:t ? t.id : ""});
+    dsave(); return Object.assign({venta:{id, total:tot(items)}}, snap()); }
   throw new Error("Acción desconocida");
 }
 
@@ -482,18 +534,25 @@ function pedR(){
   const nn = $("pm_n"); if (nn) nn.addEventListener("change", () => { const c = CL.find(x => x.nombre.trim().toLowerCase() === nn.value.trim().toLowerCase()); if (c) { pedKeep(); PM.n = c.nombre; PM.t = c.telefono || PM.t; PM.d = c.direccion || PM.d; pedR(); toast("Cliente de tu agenda cargado"); } });
 }
 /* ============ PANEL ============ */
-const TABS = [["res","Resumen","📊"],["ped","Pedidos","🧾"],["cli","Clientes","👥"],["inv","Inventario","📦"],["caja","Caja","💵"],["gas","Gastos","📉"],["aj","Ajustes","⚙️"]];
+const TABS0 = [["res","Resumen","📊"],["ped","Pedidos","🧾"],["cli","Clientes","👥"],["inv","Inventario","📦"],["caja","Caja","💵"],["gas","Gastos","📉"],["aj","Ajustes","⚙️"]];
+function tabsDe(){
+  if (C.mod_turnos !== "SI") return TABS0;
+  if (ME.rol !== "dueno") return [["ven","Vender","🛒"],["tur","Mi turno","💵"],["stk","Precios","🏷️"]];
+  return [["res","Resumen","📊"],["ven","Vender","🛒"]].concat(MOD("tienda") ? [["ped","Pedidos","🧾"]] : [], [["inv","Inventario","📦"],["tur","Turnos","💵"],["gas","Gastos","📉"],["aj","Ajustes","⚙️"]]);
+}
 async function panel(){
   if (!admin) {
     if (pin) { const j = await run("load"); if (j) admin = true; else { pin = ""; try { sessionStorage.removeItem(PINK); } catch(e){} } }
   }
-  if (!admin) { $("root").innerHTML = '<div class="gate box"><h2 style="font:800 30px var(--hd);margin:0">Panel de ' + esc(C.negocio) + '</h2><p class="small">Ingresá tu PIN' + (DEMO ? " (en la demo es 1234)" : "") + '</p><form data-form="login"><input id="pin" type="password" inputmode="numeric" autocomplete="current-password" aria-label="PIN"><button class="btn" style="width:100%">Entrar</button></form><p><a href="#" class="small">← Volver a la tienda</a></p><div class="credit">Sistema creado por ' + jbImg() + '</div></div>'; return; }
+  if (!admin) { $("root").innerHTML = '<div class="gate box"><h2 style="font:800 30px var(--hd);margin:0">Panel de ' + esc(C.negocio) + '</h2><p class="small">Ingresá tu PIN' + (DEMO ? (C.mod_turnos === "SI" ? " (demo: dueño 1234 · cajeros 1111, 2222, 3333)" : " (en la demo es 1234)") : "") + '</p><form data-form="login"><input id="pin" type="password" inputmode="numeric" autocomplete="current-password" aria-label="PIN"><button class="btn" style="width:100%">Entrar</button></form><p><a href="#" class="small">← Volver a la tienda</a></p><div class="credit">Sistema creado por ' + jbImg() + '</div></div>'; return; }
+  const TABS = tabsDe(); if (!TABS.some(t => t[0] === tab)) tab = TABS[0][0];
+  if (C.mod_turnos === "SI" && ME.rol !== "dueno" && !TURNO && tab === "ven") tab = "tur";
   const pend = O.filter(o => o.estado === "Pendiente").length;
   if (lastPend !== null && pend > lastPend) toast("Llegó un pedido nuevo");
   lastPend = pend;
-  $("root").innerHTML = (DEMO ? '<div class="demo">MODO DEMO · datos locales</div>' : '') + '<div class="ptop"><img src="icon-nav.png" alt="" style="height:30px"><b style="font:800 22px var(--hd);letter-spacing:.04em">' + esc(C.negocio.toUpperCase()) + ' · PANEL</b><a class="btn gh sm" style="text-decoration:none;margin-left:auto" href="#">Ver tienda</a><button class="btn gh sm" data-a="logout" style="margin-left:0">Salir</button></div>' +
+  $("root").innerHTML = (DEMO ? '<div class="demo">MODO DEMO · datos locales</div>' : '') + '<div class="ptop"><img src="icon-nav.png" alt="" style="height:30px"><b style="font:800 22px var(--hd);letter-spacing:.04em">' + esc(C.negocio.toUpperCase()) + ' · PANEL</b>' + (MOD("tienda") && ME.rol === "dueno" ? '<a class="btn gh sm" style="text-decoration:none;margin-left:auto" href="#">Ver tienda</a>' : '') + '' + (C.mod_turnos === "SI" ? '<span class="small" style="margin-left:auto">👤 ' + esc(ME.nombre) + '</span>' : '') + '<button class="btn gh sm" data-a="logout" style="margin-left:0">Salir</button></div>' +
     '<main id="sec"></main><nav class="pnav">' + TABS.map(t => '<button class="' + (t[0] === tab ? "on" : "") + '" data-a="tab" data-v="' + t[0] + '"><span>' + t[2] + '</span>' + t[1] + (t[0] === "ped" && pend ? '<i>' + pend + '</i>' : "") + '</button>').join("") + '</nav>';
-  ({res:vRes, ped:vPed, cli:vCli, inv:vInv, caja:vCaja, gas:vGas, aj:vAj})[tab]();
+  ({res:vRes, ped:vPed, cli:vCli, inv:vInv, caja:vCaja, gas:vGas, aj:vAj, ven:vVen, tur:vTur, stk:vStock})[tab]();
 }
 const paid = o => o.estado === "Pagado" || o.estado === "Entregado";
 const mon = v => dkey(v).slice(0, 7);
@@ -590,7 +649,7 @@ function pform(id, from){
   const p = Object.assign({sabor:""}, id ? pr(id) : base ? Object.assign({}, base, {nombre:splitN(base).b, codigo:sigCodigo(), sabor:"", stock:0, proximo:false, activo:true}) : {nombre:"", codigo:sigCodigo(), categoria:"", emoji:"", imagenes:"", descripcion:"", especificaciones:"", costo:"", precio:"", bcv:"", mayor:"", marca:"", proximo:false, stock:0, minimo:5, activo:true});
   const v = (k, label, ex) => '<label>' + label + '<input id="pf_' + k + '" value="' + esc(p[k]) + '" ' + (ex || "") + '></label>';
   const names = [...new Set(P.map(x => splitN(x).b))].sort((a, b) => a.localeCompare(b));
-  openModal('<h2>' + (id ? "Editar producto" : base ? "Nuevo sabor de «" + esc(base.nombre) + "»" : "Nuevo producto") + '</h2><div class="f"><label>Nombre (elige uno de la lista para agregarle un sabor, o escribe uno nuevo)<input id="pf_nombre" list="pf_names" autocomplete="off" value="' + esc(p.nombre) + '"></label><datalist id="pf_names">' + names.map(n => '<option value="' + esc(n) + '">').join("") + '</datalist>' + v("sabor", "Sabor o variante (opcional, ej. Chocolate, Fresa)", 'autocomplete="off"') + v("codigo", "Código del producto (ya viene el siguiente disponible; si trae código de barras, puedes escribirlo o escanearlo)", 'autocomplete="off"') + '<div class="f2">' + v("categoria", "Categoría") + v("emoji", "Emoji (si no hay foto)", 'maxlength="4"') + '</div>' + fotosHtml(p) + '<label>Descripción<textarea id="pf_descripcion" rows="2">' + esc(p.descripcion) + '</textarea></label><label>Especificaciones (una por línea, formato Clave: valor)<textarea id="pf_especificaciones" rows="4">' + esc(p.especificaciones) + '</textarea></label><div class="f2">' + v("marca", "Marca") + v("costo", "Costo USD", 'type="number" step="0.01" inputmode="decimal"') + v("precio", "Precio divisas USD", 'type="number" step="0.01" inputmode="decimal"') + v("bcv", "Precio BCV (USD a tasa)", 'type="number" step="0.01" inputmode="decimal"') + v("mayor", "Precio mayorista USD", 'type="number" step="0.01" inputmode="decimal"') + v("stock", "Stock", 'type="number" inputmode="numeric"') + v("minimo", "Stock mínimo", 'type="number" inputmode="numeric"') + '</div><label style="grid-auto-flow:column;justify-content:start;align-items:center;gap:8px"><input type="checkbox" id="pf_proximo" style="width:auto" ' + (p.proximo ? "checked" : "") + '> Próximo a llegar (no se puede comprar)</label><label style="grid-auto-flow:column;justify-content:start;align-items:center;gap:8px"><input type="checkbox" id="pf_activo" style="width:auto" ' + (p.activo ? "checked" : "") + '> Visible en la tienda</label><button class="btn" data-a="psave" data-id="' + (id || 0) + '">Guardar producto</button></div>');
+  openModal('<h2>' + (id ? "Editar producto" : base ? "Nuevo sabor de «" + esc(base.nombre) + "»" : "Nuevo producto") + '</h2><div class="f"><label>Nombre (elige uno de la lista para agregarle un sabor, o escribe uno nuevo)<input id="pf_nombre" list="pf_names" autocomplete="off" value="' + esc(p.nombre) + '"></label><datalist id="pf_names">' + names.map(n => '<option value="' + esc(n) + '">').join("") + '</datalist>' + v("sabor", "Sabor o variante (opcional, ej. Chocolate, Fresa)", 'autocomplete="off"') + v("codigo", "Código del producto (ya viene el siguiente disponible; si trae código de barras, puedes escribirlo o escanearlo)", 'autocomplete="off"') + '<div class="f2">' + v("categoria", "Categoría") + v("emoji", "Emoji (si no hay foto)", 'maxlength="4"') + '</div>' + fotosHtml(p) + '<label>Descripción<textarea id="pf_descripcion" rows="2">' + esc(p.descripcion) + '</textarea></label><label>Especificaciones (una por línea, formato Clave: valor)<textarea id="pf_especificaciones" rows="4">' + esc(p.especificaciones) + '</textarea></label><div class="f2">' + v("marca", "Marca") + v("costo", C.pais === "AR" ? "Costo" : "Costo USD", 'type="number" step="0.01" inputmode="decimal"') + v("precio", C.pais === "AR" ? "Precio de venta" : "Precio divisas USD", 'type="number" step="0.01" inputmode="decimal"') + (C.pais === "AR" ? '<input type="hidden" id="pf_bcv" value="' + esc(p.bcv) + '">' : v("bcv", "Precio BCV (USD a tasa)", 'type="number" step="0.01" inputmode="decimal"')) + v("mayor", C.pais === "AR" ? "Precio mayorista" : "Precio mayorista USD", 'type="number" step="0.01" inputmode="decimal"') + v("stock", "Stock", 'type="number" inputmode="numeric"') + v("minimo", "Stock mínimo", 'type="number" inputmode="numeric"') + '</div><label style="grid-auto-flow:column;justify-content:start;align-items:center;gap:8px"><input type="checkbox" id="pf_proximo" style="width:auto" ' + (p.proximo ? "checked" : "") + '> Próximo a llegar (no se puede comprar)</label><label style="grid-auto-flow:column;justify-content:start;align-items:center;gap:8px"><input type="checkbox" id="pf_activo" style="width:auto" ' + (p.activo ? "checked" : "") + '> Visible en la tienda</label><button class="btn" data-a="psave" data-id="' + (id || 0) + '">Guardar producto</button></div>');
 }
 function cajaCalc(d){
   const dp = cobrosDia(d), cash = r2(dp.filter(c => /efectivo/i.test(c.pago)).reduce((a, c) => a + c.m, 0)), ge = E.filter(e => dkey(e.fecha) === d),
@@ -617,7 +676,7 @@ function vGas(){
   $("sec").innerHTML = '<h2 class="sect">Gastos</h2><div class="two"><div class="box"><h3>Registrar gasto</h3><div class="f t"><div class="f2"><label>Fecha<input type="date" id="gf" value="' + dkey(new Date()) + '"></label><label>Monto USD<input id="gm" type="number" step="0.01" inputmode="decimal"></label></div><label class="small">Categoría<select id="gc">' + GASTOS.map(g => '<option>' + g + '</option>').join("") + '</select></label><label class="small">Detalle<input id="gd"></label><label class="small">Pagado con<select id="gp"><option>Efectivo</option><option>Otro medio (banco, Zelle, etc.)</option></select></label><button class="btn" data-a="gadd">Guardar gasto</button></div></div><div class="box"><h3>Este mes: ' + usd(mt.reduce((a, e) => a + e.monto, 0)) + '</h3>' + (Object.keys(by).length ? Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => '<div class="ln"><div>' + esc(k) + '</div><b>' + usd(v) + '</b></div>').join("") : '<p class="small">Sin gastos este mes.</p>') + '</div></div><div class="wrap"><table class="tb" style="min-width:520px"><thead><tr><th>Fecha</th><th>Categoría</th><th>Detalle</th><th>Pagado con</th><th>Monto</th><th></th></tr></thead><tbody>' + l.slice(0, 80).map(e => '<tr><td>' + fdate(e.fecha) + '</td><td>' + esc(e.categoria) + '</td><td>' + esc(e.descripcion) + '</td><td>' + esc(String(e.pago || "Efectivo").split(" ")[0]) + '</td><td>' + usd(e.monto) + ' <span class="small">' + bs(e.monto) + '</span></td><td><button class="btn gh sm" data-a="gdel" data-id="' + e.id + '">Borrar</button></td></tr>').join("") + '</tbody></table></div>';
 }
 function vAj(){
-  $("sec").innerHTML = '<h2 class="sect">Ajustes</h2><div class="two"><div class="box"><h3>Tasa del día</h3><p class="small" style="margin-top:0">Bolívares por cada dólar. Se aplica en la tienda y en el panel.</p><div class="f t"><input id="a_tasa" type="number" step="0.01" inputmode="decimal" value="' + C.tasa + '"><button class="btn" data-a="asave">Guardar ajustes</button></div></div><div class="box"><h3>Datos del negocio</h3><div class="f t"><label class="small">Nombre<input id="a_neg" value="' + esc(C.negocio) + '"></label><label class="small">WhatsApp (con código de país, sin signos)<input id="a_wa" value="' + esc(C.whatsapp) + '" inputmode="numeric"></label><label class="small">Título de la portada (el texto grande de arriba en la tienda)<input id="a_tit" maxlength="80" value="' + esc(C.titulo || "") + '" style="width:100%"></label><label class="small">Quiénes somos / qué vendemos<textarea id="a_intro" rows="4" style="width:100%">' + esc(C.intro) + '</textarea></label><label class="small">Razón social (para la nota de entrega)<input id="a_legal" value="' + esc(C.legal || "") + '"></label><label class="small">RIF<input id="a_rif" value="' + esc(C.rif || "") + '"></label><label class="small">Correo<input id="a_correo" value="' + esc(C.correo || "") + '"></label><label class="small">Instagram (sin @)<input id="a_ig" value="' + esc(C.instagram || "") + '"></label><label class="small">TikTok (sin @)<input id="a_tt" value="' + esc(C.tiktok || "") + '"></label><label class="small">Frase corta bajo el logo de la nota<input id="a_lema" value="' + esc(C.lema || "") + '"></label><label class="small">Ciudad / zona<input id="a_ciudad" value="' + esc(C.ciudad || "") + '"></label><label class="small">Color principal<input id="a_color" type="color" value="' + esc(C.color || "#0a86b8") + '"></label><label class="small">Logo para la nota de entrega (link de imagen)<input id="a_logo" value="' + esc(C.logo_url || "") + '"></label></div></div><div class="box"><h3>Módulos activos</h3><p class="small" style="margin-top:0">Activa solo lo que este negocio usa.</p><div class="f">' + [["tienda","Tienda en línea (página para clientes)"],["mayorista","Catálogo mayorista"],["credito","Ventas a crédito con cuotas"],["sabores","Productos con sabores / variantes"]].map(m => '<label class="small" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="a_mod_' + m[0] + '" ' + (MOD(m[0]) ? "checked" : "") + '> ' + m[1] + '</label>').join("") + '<button class="btn" data-a="asave">Guardar ajustes</button></div></div><div class="box"><h3>Compra mayorista</h3><p class="small" style="margin-top:0">Cantidad mínima de unidades para comprar al mayor. Se aplica solo en el catálogo mayorista (su link está más abajo).</p><div class="f t"><label class="small">Mínimo de unidades<input id="a_min" type="number" min="1" step="1" inputmode="numeric" value="' + (C.min_mayor || 5) + '"></label><button class="btn" data-a="asave">Guardar ajustes</button></div></div><div class="box"><h3>Links de la tienda</h3><p class="small" style="margin-top:0">Pasale cada link a quien corresponda. Los dos catálogos son independientes, pero todos los pedidos llegan a este mismo panel.</p><div class="f t"><label class="small">Catálogo detal<input readonly onclick="this.select()" value="' + location.origin + '/"></label><label class="small">Catálogo mayorista<input readonly onclick="this.select()" value="' + location.origin + '/mayorista/"></label></div></div><div class="box"><h3>Aviso de pedidos nuevos</h3><p class="small" style="margin-top:0">Cuando entra un pedido, suena un aviso y aparece un cartel al instante. Funciona mientras el panel esté abierto. Se guarda solo en este dispositivo: puedes tenerlo activado en el teléfono y apagado en la computadora.</p><div class="f t"><p style="margin:0">Estado en este dispositivo: <b>' + (avisoOn() ? "Activado" : "Desactivado") + '</b></p><button class="btn" data-a="avToggle">' + (avisoOn() ? "Desactivar aviso" : "Activar aviso") + '</button><button class="btn gh" data-a="avTest">Probar el aviso</button></div></div><div class="box"><h3>Cambiar clave del panel</h3><div class="f t"><label class="small">Clave actual<input id="pc_a" type="password" autocomplete="off"></label><label class="small">Clave nueva (mínimo 4 caracteres)<input id="pc_n" type="password" autocomplete="off"></label><label class="small">Repetir clave nueva<input id="pc_r" type="password" autocomplete="off"></label><button class="btn" data-a="pcsave">Cambiar clave</button></div></div><div class="box"><h3>Entregas y pagos</h3><div class="f t"><label class="small">Formas de entrega (separadas por coma)<input id="a_ent" value="' + esc(C.entregas.join(", ")) + '"></label><label class="small">Formas de pago (separadas por coma)<input id="a_pag" value="' + esc(C.pagos.join(", ")) + '"></label></div></div>' + (DEMO ? '<div class="box"><h3>Datos de demostración</h3><button class="btn gh" data-a="reset">Restablecer demo</button></div>' : '') + '</div><p class="credit" style="text-align:center">Sistema creado por <b>' + esc(CREADOR.nombre) + '</b></p>';
+  $("sec").innerHTML = '<h2 class="sect">Ajustes</h2><div class="two"><div class="box"><h3>País y caja</h3><div class="f t"><label class="small">País del negocio<select id="a_pais"><option value="VE"' + (C.pais !== "AR" ? " selected" : "") + '>🇻🇪 Venezuela (dólares y Bs con tasa BCV)</option><option value="AR"' + (C.pais === "AR" ? " selected" : "") + '>🇦🇷 Argentina (pesos)</option></select></label><label class="small" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="a_mod_turnos" ' + (C.mod_turnos === "SI" ? "checked" : "") + '> Caja de mostrador: venta rápida, usuarios con PIN y turnos</label><button class="btn" data-a="asave">Guardar ajustes</button></div></div>' + usersBox() + '<div class="box"' + (C.pais === "AR" ? ' style="display:none"' : '') + '><h3>Tasa del día</h3><p class="small" style="margin-top:0">Bolívares por cada dólar. Se aplica en la tienda y en el panel.</p><div class="f t"><input id="a_tasa" type="number" step="0.01" inputmode="decimal" value="' + C.tasa + '"><button class="btn" data-a="asave">Guardar ajustes</button></div></div><div class="box"><h3>Datos del negocio</h3><div class="f t"><label class="small">Nombre<input id="a_neg" value="' + esc(C.negocio) + '"></label><label class="small">WhatsApp (con código de país, sin signos)<input id="a_wa" value="' + esc(C.whatsapp) + '" inputmode="numeric"></label><label class="small">Título de la portada (el texto grande de arriba en la tienda)<input id="a_tit" maxlength="80" value="' + esc(C.titulo || "") + '" style="width:100%"></label><label class="small">Quiénes somos / qué vendemos<textarea id="a_intro" rows="4" style="width:100%">' + esc(C.intro) + '</textarea></label><label class="small">Razón social (para la nota de entrega)<input id="a_legal" value="' + esc(C.legal || "") + '"></label><label class="small">RIF<input id="a_rif" value="' + esc(C.rif || "") + '"></label><label class="small">Correo<input id="a_correo" value="' + esc(C.correo || "") + '"></label><label class="small">Instagram (sin @)<input id="a_ig" value="' + esc(C.instagram || "") + '"></label><label class="small">TikTok (sin @)<input id="a_tt" value="' + esc(C.tiktok || "") + '"></label><label class="small">Frase corta bajo el logo de la nota<input id="a_lema" value="' + esc(C.lema || "") + '"></label><label class="small">Ciudad / zona<input id="a_ciudad" value="' + esc(C.ciudad || "") + '"></label><label class="small">Color principal<input id="a_color" type="color" value="' + esc(C.color || "#0a86b8") + '"></label><label class="small">Logo para la nota de entrega (link de imagen)<input id="a_logo" value="' + esc(C.logo_url || "") + '"></label></div></div><div class="box"><h3>Módulos activos</h3><p class="small" style="margin-top:0">Activa solo lo que este negocio usa.</p><div class="f">' + [["tienda","Tienda en línea (página para clientes)"],["mayorista","Catálogo mayorista"],["credito","Ventas a crédito con cuotas"],["sabores","Productos con sabores / variantes"]].map(m => '<label class="small" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="a_mod_' + m[0] + '" ' + (MOD(m[0]) ? "checked" : "") + '> ' + m[1] + '</label>').join("") + '<button class="btn" data-a="asave">Guardar ajustes</button></div></div><div class="box"><h3>Compra mayorista</h3><p class="small" style="margin-top:0">Cantidad mínima de unidades para comprar al mayor. Se aplica solo en el catálogo mayorista (su link está más abajo).</p><div class="f t"><label class="small">Mínimo de unidades<input id="a_min" type="number" min="1" step="1" inputmode="numeric" value="' + (C.min_mayor || 5) + '"></label><button class="btn" data-a="asave">Guardar ajustes</button></div></div><div class="box"><h3>Links de la tienda</h3><p class="small" style="margin-top:0">Pasale cada link a quien corresponda. Los dos catálogos son independientes, pero todos los pedidos llegan a este mismo panel.</p><div class="f t"><label class="small">Catálogo detal<input readonly onclick="this.select()" value="' + location.origin + '/"></label><label class="small">Catálogo mayorista<input readonly onclick="this.select()" value="' + location.origin + '/mayorista/"></label></div></div><div class="box"><h3>Aviso de pedidos nuevos</h3><p class="small" style="margin-top:0">Cuando entra un pedido, suena un aviso y aparece un cartel al instante. Funciona mientras el panel esté abierto. Se guarda solo en este dispositivo: puedes tenerlo activado en el teléfono y apagado en la computadora.</p><div class="f t"><p style="margin:0">Estado en este dispositivo: <b>' + (avisoOn() ? "Activado" : "Desactivado") + '</b></p><button class="btn" data-a="avToggle">' + (avisoOn() ? "Desactivar aviso" : "Activar aviso") + '</button><button class="btn gh" data-a="avTest">Probar el aviso</button></div></div><div class="box"><h3>Cambiar clave del panel</h3><div class="f t"><label class="small">Clave actual<input id="pc_a" type="password" autocomplete="off"></label><label class="small">Clave nueva (mínimo 4 caracteres)<input id="pc_n" type="password" autocomplete="off"></label><label class="small">Repetir clave nueva<input id="pc_r" type="password" autocomplete="off"></label><button class="btn" data-a="pcsave">Cambiar clave</button></div></div><div class="box"><h3>Entregas y pagos</h3><div class="f t"><label class="small">Formas de entrega (separadas por coma)<input id="a_ent" value="' + esc(C.entregas.join(", ")) + '"></label><label class="small">Formas de pago (separadas por coma)<input id="a_pag" value="' + esc(C.pagos.join(", ")) + '"></label></div></div>' + (DEMO ? '<div class="box"><h3>Datos de demostración</h3><button class="btn gh" data-a="reset">Restablecer demo</button></div>' : '') + '</div><p class="credit" style="text-align:center">Sistema creado por <b>' + esc(CREADOR.nombre) + '</b></p>';
 }
 
 /* ============ EVENTOS ============ */
@@ -674,7 +733,7 @@ const A = {
   pcsave: async () => { const a = $("pc_a").value, n = $("pc_n").value, r = $("pc_r").value; if (n.length < 4) { toast("La clave nueva debe tener al menos 4 caracteres"); return; } if (n !== r) { toast("Las claves nuevas no coinciden"); return; } if (await run("pin_change", {actual:a, nueva:n}, "Clave cambiada")) { if (a === pin) { pin = n; try { sessionStorage.setItem(PINK, pin); } catch(e){} } ["pc_a", "pc_n", "pc_r"].forEach(i => $(i).value = ""); } },
   avToggle: () => { const on = !avisoOn(); try { localStorage.setItem("jbn_aviso", on ? "1" : "0"); } catch(e){} if (on) { unlockAudio(); beep(); try { if (window.Notification && Notification.permission === "default") Notification.requestPermission(); } catch(e){} } vAj(); toast(on ? "Aviso activado en este dispositivo" : "Aviso desactivado"); },
   avTest: () => { unlockAudio(); beep(); mostrarAviso("PED-0000", "Así se verá un pedido nuevo", ""); },
-  logout: () => { admin = false; pin = ""; lastPend = null; try { sessionStorage.removeItem(PINK); } catch(e){} panel(); },
+  logout: () => { admin = false; pin = ""; ME = {id:"dueno", nombre:"Dueño", rol:"dueno"}; TURNO = null; tab = "res"; VC = []; lastPend = null; try { sessionStorage.removeItem(PINK); } catch(e){} panel(); },
   sf: el => { statusF = el.dataset.v; vPed(); },
   st: async el => { if (el.dataset.v === "Cancelado" && !confirm("¿Cancelar el pedido y devolver el stock?")) return; if (await run("order_status", {id:el.dataset.id, estado:el.dataset.v}, "Pedido " + el.dataset.id + ": " + el.dataset.v)) panel(); },
   stk: async el => { if (await run("stock_adjust", {id:+el.dataset.id, delta:+el.dataset.d})) vInv(); },
@@ -685,7 +744,7 @@ const A = {
   csave: async () => { const {cash, gef, gt, sales} = cajaCalc(cajaD), f = parseFloat($("cf").value) || 0, esp = r2(f + cash - gef), cnt = parseFloat($("cc").value); if (isNaN(cnt)) { toast("Escribí el efectivo contado"); return; } if (await run("close_save", {cierre:{fecha:cajaD, ventas:sales, gastos:gt, efectivo_esperado:esp, efectivo_contado:cnt, diferencia:r2(cnt - esp), fondo:f, cobros_efectivo:cash, gastos_efectivo:gef, notas:$("cn").value.slice(0, 160)}}, "Cierre guardado")) vCaja(); },
   gadd: async () => { if (await run("expense_add", {expense:{fecha:$("gf").value, categoria:$("gc").value, descripcion:$("gd").value, monto:$("gm").value, pago:$("gp").value}}, "Gasto registrado")) vGas(); },
   gdel: async el => { if (!confirm("¿Borrar este gasto?")) return; if (await run("expense_del", {id:+el.dataset.id}, "Gasto borrado")) vGas(); },
-  asave: async () => { const lst = s => s.split(",").map(x => x.trim()).filter(Boolean); if (await run("config_save", {config:{negocio:$("a_neg").value, titulo:$("a_tit").value, intro:$("a_intro").value, tasa:$("a_tasa").value, whatsapp:$("a_wa").value, entregas:lst($("a_ent").value), pagos:lst($("a_pag").value), min_mayor:$("a_min").value, legal:$("a_legal").value, rif:$("a_rif").value, correo:$("a_correo").value, instagram:$("a_ig").value, tiktok:$("a_tt").value, lema:$("a_lema").value, ciudad:$("a_ciudad").value, color:$("a_color").value, logo_url:$("a_logo").value, mod_tienda:$("a_mod_tienda").checked ? "SI" : "NO", mod_mayorista:$("a_mod_mayorista").checked ? "SI" : "NO", mod_credito:$("a_mod_credito").checked ? "SI" : "NO", mod_sabores:$("a_mod_sabores").checked ? "SI" : "NO"}}, "Ajustes guardados")) panel(); },
+  asave: async () => { const lst = s => s.split(",").map(x => x.trim()).filter(Boolean); if (await run("config_save", {config:{negocio:$("a_neg").value, titulo:$("a_tit").value, intro:$("a_intro").value, tasa:$("a_tasa").value, whatsapp:$("a_wa").value, entregas:lst($("a_ent").value), pagos:lst($("a_pag").value), min_mayor:$("a_min").value, legal:$("a_legal").value, rif:$("a_rif").value, correo:$("a_correo").value, instagram:$("a_ig").value, tiktok:$("a_tt").value, lema:$("a_lema").value, ciudad:$("a_ciudad").value, color:$("a_color").value, logo_url:$("a_logo").value, mod_tienda:$("a_mod_tienda").checked ? "SI" : "NO", mod_mayorista:$("a_mod_mayorista").checked ? "SI" : "NO", mod_credito:$("a_mod_credito").checked ? "SI" : "NO", mod_sabores:$("a_mod_sabores").checked ? "SI" : "NO", pais:$("a_pais").value, mod_turnos:$("a_mod_turnos").checked ? "SI" : "NO"}}, "Ajustes guardados")) panel(); },
   reset: async () => { if (confirm("¿Restablecer los datos de ejemplo?")) { if (await run("reset", {}, "Datos restablecidos")) panel(); } }
 };
 document.addEventListener("click", e => { const el = e.target.closest("[data-a]"); if (el && A[el.dataset.a]) A[el.dataset.a](el); });
@@ -724,6 +783,7 @@ function parpadeo(txt){
   flashT = setInterval(() => { document.title = (on = !on) ? txt : titulo0; if (!document.hidden && !$("newo")) { clearInterval(flashT); document.title = titulo0; } }, 900);
 }
 function avisarPedido(o){
+  if (o && o.tipo === "Mostrador") return;
   if (!avisoOn()) return;
   const linea = (o ? (o.cliente || "Cliente") + " · " + usd(o.total) : "Revisa la sección Pedidos"), sub = o ? (o.tipo || "") : "";
   beep(); mostrarAviso(o ? o.id : "", linea, sub); parpadeo("🛒 Nuevo pedido");
@@ -749,6 +809,99 @@ async function pulso(){
 setInterval(pulso, 8000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) pulso(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
+
+/* ============ CAJA DE MOSTRADOR: venta rápida, usuarios y turnos ============ */
+let ME = {id:"dueno", nombre:"Dueño", rol:"dueno"}, TURNO = null, TS = [], US = [], VC = [], VP = "", VQ = "", VREC = "";
+const esDueno = () => ME.rol === "dueno";
+const turnoMio = () => TURNO && (String(TURNO.usuario) === String(ME.id));
+const hhmm = v => { const d = new Date(v); return isNaN(d) ? "" : pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+const ventasTurno = id => O.filter(o => o.turno === id && paid(o));
+function calcT(t){ const vs = ventasTurno(t.id), by = {}; vs.forEach(o => by[o.pago] = r2((by[o.pago] || 0) + o.total));
+  const cash = r2(vs.filter(o => /efectivo/i.test(o.pago)).reduce((a, o) => a + o.total, 0)), gef = r2(E.filter(g => g.turno === t.id).reduce((a, g) => a + g.monto, 0)), ventas = r2(vs.reduce((a, o) => a + o.total, 0));
+  return {vs, by, cash, gef, ventas, esp:r2(t.fondo + cash - gef)}; }
+const vProd = () => { const q = VQ.trim().toLowerCase(); let l = P.filter(p => p.activo !== false && p.precio > 0);
+  if (q) l = l.filter(p => (pname(p) + " " + (p.codigo || "") + " " + (p.categoria || "")).toLowerCase().includes(q));
+  else { const n = {}; O.slice(-300).forEach(o => o.items.forEach(i => n[i.id] = (n[i.id] || 0) + i.q)); l.sort((a, b) => (n[b.id] || 0) - (n[a.id] || 0)); }
+  return l.slice(0, 24); };
+function vGridHtml(){ const l = vProd(); return l.length ? l.map(p => '<button class="vp' + (p.stock <= 0 ? " out" : "") + '" data-a="vAdd" data-id="' + p.id + '"><span>' + esc(p.emoji || "📦") + '</span><b>' + esc(pname(p)) + '</b><em>' + usd(p.precio) + '</em><small>' + (p.stock <= 0 ? "Sin stock" : "Stock " + p.stock) + '</small></button>').join("") : '<p class="small">No encontré productos con «' + esc(VQ) + '».</p>'; }
+const vTot = () => r2(VC.reduce((a, l) => { const p = P.find(x => x.id === l.id); return a + (p ? p.precio * l.q : 0); }, 0));
+function vCartHtml(){
+  const t = vTot(), ef = /efectivo/i.test(VP), rec = parseFloat(VREC), vu = r2(rec - t);
+  return '<h3>Venta actual</h3>' + (VC.length ? VC.map(l => { const p = P.find(x => x.id === l.id); if (!p) return ""; return '<div class="vl"><div><b>' + esc(pname(p)) + '</b><small>' + usd(p.precio) + ' c/u</small></div><div class="vq"><button data-a="vQ" data-id="' + p.id + '" data-d="-1">−</button><span>' + l.q + '</span><button data-a="vQ" data-id="' + p.id + '" data-d="1">+</button></div><b>' + usd(p.precio * l.q) + '</b></div>'; }).join("") : '<p class="small">Tocá un producto o escaneá el código para agregarlo.</p>') +
+    '<div class="vtot"><span>Total</span><b>' + usd(t) + '</b></div><div class="vpg">' + (C.pagos || []).map(m => '<button class="chip' + (m === VP ? " on" : "") + '" data-a="vPago" data-v="' + esc(m) + '">' + esc(m) + '</button>').join("") + '</div>' +
+    (ef ? '<div class="f t"><label class="small">Paga con<input id="vrec" type="number" inputmode="decimal" step="0.01" value="' + esc(VREC) + '" placeholder="' + t + '"></label><div class="vvu"><span class="small">Vuelto</span><b id="vvu">' + (isNaN(rec) ? "—" : (vu < 0 ? "Falta " + usd(-vu) : usd(vu))) + '</b></div></div>' : '') +
+    '<button class="btn vgo" data-a="vCobrar"' + (VC.length ? "" : " disabled") + '>Cobrar ' + usd(t) + '</button>' + (VC.length ? '<button class="btn gh sm" data-a="vClear" style="width:100%;margin-top:6px">Vaciar venta</button>' : '');
+}
+function vVen(){
+  if (!VP || !(C.pagos || []).includes(VP)) VP = (C.pagos || [])[0] || "Efectivo";
+  const need = C.mod_turnos === "SI" && !(TURNO && (turnoMio() || esDueno()));
+  const ban = TURNO ? '<div class="vban">🟢 Turno de <b>' + esc(TURNO.nombre) + '</b> · abierto ' + hhmm(TURNO.inicio) + '</div>' : (C.mod_turnos === "SI" ? '' : '');
+  if (need) { $("sec").innerHTML = '<h2 class="sect">Vender</h2>' + (TURNO ? '<div class="box"><h3>Hay un turno abierto de ' + esc(TURNO.nombre) + '</h3><p class="small">Para vender con tu usuario, primero ' + esc(TURNO.nombre) + ' tiene que cerrar su turno.</p></div>' : '<div class="box"><h3>Abrí tu turno para empezar a vender</h3><p class="small">Contá el efectivo con el que arranca la caja y abrí el turno.</p><button class="btn" data-a="tab" data-v="tur">Abrir turno</button></div>'); return; }
+  const mias = TURNO ? ventasTurno(TURNO.id).slice(-5).reverse() : [];
+  $("sec").innerHTML = '<h2 class="sect">Vender</h2>' + ban + '<div class="pos"><div class="box"><input id="vq" placeholder="🔎 Buscá el producto o escaneá el código…" autocomplete="off" value="' + esc(VQ) + '"><div class="vgrid" id="vgrid">' + vGridHtml() + '</div></div><div class="box vcart" id="vcart">' + vCartHtml() + '</div></div><div class="vbar" id="vbar"></div>' +
+    (mias.length ? '<div class="box"><h3>Últimas ventas del turno</h3>' + mias.map(o => '<div class="ln"><div>' + hhmm(o.fecha) + ' · ' + esc(o.items.map(i => i.q + "× " + i.n).join(", ")) + '</div><span class="small">' + esc(o.pago) + '</span><b>' + usd(o.total) + '</b></div>').join("") + '</div>' : '');
+  vBar(); const q = $("vq"); if (q && matchMedia("(hover:hover)").matches) q.focus();
+}
+const vBar = () => { const b = $("vbar"); if (!b) return; const n = VC.reduce((a, l) => a + l.q, 0); b.innerHTML = n ? '<span>🛒 ' + n + (n === 1 ? ' producto' : ' productos') + '</span><b>' + usd(vTot()) + '</b><button class="btn" data-a="vGo">Cobrar</button>' : ''; };
+const vRefresh = () => { const c = $("vcart"); if (c) c.innerHTML = vCartHtml(); vBar(); };
+function vAddId(id){ const p = P.find(x => x.id === id); if (!p) return; const l = VC.find(x => x.id === id); if (l) l.q++; else VC.push({id, q:1}); vRefresh(); }
+function vTur(){
+  let h = '<h2 class="sect">' + (esDueno() ? "Turnos de caja" : "Mi turno") + '</h2>';
+  if (!TURNO) {
+    const ult = TS.filter(t => t.estado === "Cerrado").sort((a, b) => String(b.fin).localeCompare(String(a.fin)))[0];
+    h += '<div class="box"><h3>Abrir turno</h3><p class="small" style="margin-top:0">Contá el efectivo que hay en la caja al empezar.' + (ult ? ' Al cerrar el turno anterior quedaron ' + usd(ult.efectivo_contado) + '.' : '') + '</p><div class="f t"><label class="small">Efectivo inicial en caja<input id="tf" type="number" inputmode="decimal" step="0.01" value="' + (ult ? ult.efectivo_contado : "") + '"></label><button class="btn" data-a="tOpen">Abrir turno de ' + esc(ME.nombre) + '</button></div></div>';
+  } else if (!turnoMio() && !esDueno()) {
+    h += '<div class="box"><h3>Turno abierto de ' + esc(TURNO.nombre) + '</h3><p class="small">Desde las ' + hhmm(TURNO.inicio) + '. Cuando lo cierre vas a poder abrir el tuyo.</p></div>';
+  } else {
+    const c = calcT(TURNO);
+    h += '<div class="vban">🟢 Turno de <b>' + esc(TURNO.nombre) + '</b> · abierto ' + fdt(TURNO.inicio) + '</div><div class="kpis"><div class="kpi"><span>Vendido en el turno</span><b>' + usd(c.ventas) + '</b><small>' + c.vs.length + (c.vs.length === 1 ? " venta" : " ventas") + '</small></div><div class="kpi"><span>Efectivo que debería haber</span><b>' + usd(c.esp) + '</b><small>Inicial ' + usd(TURNO.fondo) + ' + efectivo ' + usd(c.cash) + ' − salidas ' + usd(c.gef) + '</small></div></div>' +
+      '<div class="two"><div class="box"><h3>Por forma de pago</h3>' + (Object.keys(c.by).length ? Object.entries(c.by).map(([k, v]) => '<div class="ln"><div>' + esc(k) + '</div><b>' + usd(v) + '</b></div>').join("") : '<p class="small">Todavía no hay ventas.</p>') +
+      '<h3 style="margin-top:16px">Salidas de caja</h3>' + (E.filter(g => g.turno === TURNO.id).map(g => '<div class="ln"><div>' + esc(g.descripcion) + '</div><b>' + usd(g.monto) + '</b></div>').join("") || '<p class="small">Sin salidas.</p>') +
+      '<div class="f t"><label class="small">Monto<input id="tgm" type="number" inputmode="decimal" step="0.01"></label><label class="small">Motivo (ej. pago a proveedor)<input id="tgd" maxlength="160"></label><button class="btn gh" data-a="tExp">Registrar salida</button></div></div>' +
+      '<div class="box"><h3>Cerrar turno</h3><p class="small" style="margin-top:0">Contá el efectivo de la caja y escribilo.</p><div class="f"><label class="small">Efectivo contado<input id="tc" type="number" inputmode="decimal" step="0.01"></label><div class="ln"><div>Debería haber</div><b>' + usd(c.esp) + '</b></div><div class="ln"><div><b>Diferencia</b></div><b id="tdif">—</b></div><label class="small">Notas<input id="tn" maxlength="160"></label><button class="btn" data-a="tClose">Cerrar turno</button></div></div></div>';
+  }
+  if (esDueno()) {
+    const cs = TS.filter(t => t.estado === "Cerrado").sort((a, b) => String(b.inicio).localeCompare(String(a.inicio))).slice(0, 30);
+    h += '<div class="box"><h3>Turnos cerrados</h3>' + (cs.length ? '<div class="tt">' + cs.map(t => '<div class="ln"><div><b>' + esc(t.nombre) + '</b><br><span class="small">' + fdate(t.inicio) + ' · ' + hhmm(t.inicio) + '–' + hhmm(t.fin) + ' · ' + t.cantidad + ' ventas</span></div><span>Vendió ' + usd(t.ventas) + '</span><span class="small">Contó ' + usd(t.efectivo_contado) + ' de ' + usd(t.efectivo_esperado) + '</span><b class="' + (t.diferencia < 0 ? "neg" : "pos") + '">' + (t.diferencia === 0 ? "Justo" : (t.diferencia > 0 ? "Sobra " : "Falta ") + usd(Math.abs(t.diferencia))) + '</b></div>').join("") + '</div>' : '<p class="small">Todavía no hay turnos cerrados.</p>') + '</div>';
+  }
+  $("sec").innerHTML = h;
+  const tc = $("tc"); if (tc) tc.addEventListener("input", () => { const c = calcT(TURNO), v = parseFloat(tc.value), d = $("tdif"); if (isNaN(v)) { d.textContent = "—"; d.className = ""; return; } const x = r2(v - c.esp); d.textContent = x === 0 ? "Justo" : (x > 0 ? "Sobra " : "Falta ") + usd(Math.abs(x)); d.className = x < 0 ? "neg" : "pos"; });
+}
+function vStock(){
+  const q = VQ.trim().toLowerCase(), l = P.filter(p => p.activo !== false && (!q || (pname(p) + " " + (p.codigo || "")).toLowerCase().includes(q)));
+  $("sec").innerHTML = '<h2 class="sect">Precios y stock</h2><div class="box"><input id="sq" placeholder="🔎 Buscá un producto…" value="' + esc(VQ) + '">' + l.slice(0, 80).map(p => '<div class="ln"><div>' + esc(p.emoji || "📦") + ' ' + esc(pname(p)) + '</div><b>' + usd(p.precio) + '</b><span class="' + (p.stock <= (p.minimo || 0) ? "neg" : "small") + '">Stock ' + p.stock + '</span></div>').join("") + '</div>';
+}
+function usersBox(){
+  if (!esDueno() || C.mod_turnos !== "SI") return "";
+  return '<div class="box"><h3>Usuarios de caja</h3><p class="small" style="margin-top:0">Cada persona entra al panel con su PIN y solo ve Vender, su turno y los precios. Vos entrás con la clave del dueño y ves todo.</p>' +
+    (US.length ? US.map(u => '<div class="ln"><div><b>' + esc(u.nombre) + '</b> <span class="small">' + (u.activo ? "Activo" : "Desactivado") + '</span></div><button class="btn gh sm" data-a="uEdit" data-id="' + u.id + '">Cambiar PIN</button><button class="btn gh sm" data-a="uTog" data-id="' + u.id + '">' + (u.activo ? "Desactivar" : "Activar") + '</button></div>').join("") : '<p class="small">Todavía no hay usuarios.</p>') +
+    '<div class="f t"><label class="small">Nombre<input id="un" maxlength="40" placeholder="Ej. Laura (mañana)"></label><label class="small">PIN (4 a 8 números)<input id="up" inputmode="numeric" maxlength="8"></label><button class="btn" data-a="uAdd">Agregar usuario</button></div></div>';
+}
+Object.assign(A, {
+  vAdd: el => vAddId(+el.dataset.id),
+  vGo: () => { const c = $("vcart"); if (c) c.scrollIntoView({behavior:"smooth", block:"start"}); },
+  vQ: el => { const l = VC.find(x => x.id === +el.dataset.id); if (!l) return; l.q += +el.dataset.d; if (l.q <= 0) VC = VC.filter(x => x !== l); vRefresh(); },
+  vPago: el => { VP = el.dataset.v; vRefresh(); },
+  vClear: () => { VC = []; VREC = ""; vRefresh(); },
+  vCobrar: async el => { if (!VC.length) return; const t = vTot(); if (/efectivo/i.test(VP) && VREC !== "" && parseFloat(VREC) < t) { toast("Falta plata: paga con menos que el total"); return; }
+    el.disabled = true; const j = await run("sale", {items:VC.map(l => ({id:l.id, q:l.q})), pago:VP});
+    if (j) { const vu = /efectivo/i.test(VP) && VREC !== "" ? r2(parseFloat(VREC) - t) : null; VC = []; VREC = ""; VQ = ""; vVen(); toast("Venta cobrada · " + usd(t) + (vu ? " · Vuelto " + usd(vu) : "")); } else el.disabled = false; },
+  tOpen: async () => { if (await run("shift_open", {fondo:parseFloat($("tf").value) || 0}, "Turno abierto")) { tab = "ven"; panel(); } },
+  tExp: async () => { const m = parseFloat($("tgm").value); if (!(m > 0)) { toast("Escribí el monto"); return; } if (await run("shift_expense", {gasto:{monto:m, descripcion:$("tgd").value || "Salida de caja", categoria:"Mercadería"}}, "Salida registrada")) vTur(); },
+  tClose: async () => { const v = parseFloat($("tc").value); if (isNaN(v)) { toast("Escribí el efectivo contado"); return; } if (!confirm("¿Cerrar el turno de " + TURNO.nombre + "?")) return; if (await run("shift_close", {id:TURNO.id, contado:v, notas:$("tn").value}, "Turno cerrado")) { if (!esDueno()) A.logout(); else vTur(); } },
+  uAdd: async () => { if (await run("user_save", {usuario:{nombre:$("un").value, pin:$("up").value}}, "Usuario agregado")) vAj(); },
+  uEdit: async el => { const u = US.find(x => x.id === +el.dataset.id), p = prompt("Nuevo PIN para " + u.nombre + " (4 a 8 números)"); if (p && await run("user_save", {usuario:{id:u.id, nombre:u.nombre, pin:p, activo:u.activo ? "SI" : "NO"}}, "PIN cambiado")) vAj(); },
+  uTog: async el => { const u = US.find(x => x.id === +el.dataset.id); if (await run("user_save", {usuario:{id:u.id, nombre:u.nombre, activo:u.activo ? "NO" : "SI"}}, u.activo ? "Usuario desactivado" : "Usuario activado")) vAj(); }
+});
+document.addEventListener("input", e => { const t = e.target;
+  if (t.id === "vq") { VQ = t.value; $("vgrid").innerHTML = vGridHtml(); }
+  else if (t.id === "vrec") { VREC = t.value; const rec = parseFloat(VREC), vu = r2(rec - vTot()), b = $("vvu"); if (b) b.textContent = isNaN(rec) ? "—" : (vu < 0 ? "Falta " + usd(-vu) : usd(vu)); }
+  else if (t.id === "sq") { VQ = t.value; const pos = t.selectionStart; vStock(); const n = $("sq"); n.focus(); n.setSelectionRange(pos, pos); } });
+document.addEventListener("keydown", e => { if (e.key !== "Enter" || !e.target || e.target.id !== "vq") return; e.preventDefault();
+  const q = VQ.trim().toLowerCase(); if (!q) { if (VC.length) A.vCobrar($$1()); return; }
+  const ex = P.find(p => String(p.codigo || "").toLowerCase() === q), l = vProd(), p = ex || (l.length === 1 ? l[0] : null);
+  if (p) { vAddId(p.id); VQ = ""; e.target.value = ""; $("vgrid").innerHTML = vGridHtml(); } else toast("No encontré ese código"); });
+const $$1 = () => document.querySelector('[data-a="vCobrar"]');
 
 /* ============ INICIO ============ */
 (async function(){

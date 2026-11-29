@@ -2,6 +2,7 @@
  * JB NOVA — PANEL BASE · Backend en Google Apps Script (Google Sheets como base de datos).
  * Un panel por cliente: misma plantilla, datos y configuración propios.
  * Incluye: precios divisas / Bs (BCV) / mayorista con código, nota de entrega en PDF (Drive + correo).
+ * Opcional: modo Argentina (pesos, sin BCV), venta rápida de mostrador, usuarios con PIN (dueño/cajero) y turnos de caja.
  *
  * PASOS:
  * 1) Creá una planilla nueva de Google Sheets, andá a Extensiones > Apps Script y pegá este archivo.
@@ -22,15 +23,17 @@ const ESTADOS = ["Pendiente", "Crédito", "Pagado", "Entregado", "Cancelado"];
 
 const HOJAS = {
   Productos: ["id", "nombre", "categoria", "emoji", "imagenes", "descripcion", "especificaciones", "costo", "precio", "stock", "minimo", "activo", "marca", "bcv", "mayor", "proximo", "codigo", "sabor"],
-  Pedidos: ["id", "fecha", "cliente", "telefono", "entrega", "direccion", "pago", "items", "total", "estado", "fecha_pago", "ganancia", "tipo", "email", "nota", "nota_url", "codigo", "credito", "cuotas", "abonado", "pagos", "venc"],
+  Pedidos: ["id", "fecha", "cliente", "telefono", "entrega", "direccion", "pago", "items", "total", "estado", "fecha_pago", "ganancia", "tipo", "email", "nota", "nota_url", "codigo", "credito", "cuotas", "abonado", "pagos", "venc", "usuario", "turno"],
   Clientes: ["codigo", "nombre", "telefono", "activo"],
   Agenda: ["id", "nombre", "telefono", "direccion", "notas", "fecha"],
-  Gastos: ["id", "fecha", "categoria", "descripcion", "monto", "pago"],
+  Gastos: ["id", "fecha", "categoria", "descripcion", "monto", "pago", "usuario", "turno"],
   Cierres: ["fecha", "ventas", "gastos", "efectivo_esperado", "efectivo_contado", "diferencia", "notas", "fondo", "cobros_efectivo", "gastos_efectivo"],
-  Config: ["clave", "valor"]
+  Config: ["clave", "valor"],
+  Usuarios: ["id", "nombre", "pin", "rol", "activo"],
+  Turnos: ["id", "usuario", "nombre", "inicio", "fin", "fondo", "ventas", "cobros_efectivo", "gastos_efectivo", "efectivo_esperado", "efectivo_contado", "diferencia", "por_pago", "cantidad", "notas", "estado"]
 };
 // Columnas que se guardan como texto (evita que Sheets convierta fechas o teléfonos)
-const TEXTO = ["sabor", "fecha", "fecha_pago", "telefono", "items", "imagenes", "descripcion", "especificaciones", "cliente", "direccion", "notas", "valor", "id_texto", "marca", "email", "nota_url", "codigo", "tipo", "nombre", "pagos", "venc", "credito"];
+const TEXTO = ["sabor", "fecha", "fecha_pago", "telefono", "items", "imagenes", "descripcion", "especificaciones", "cliente", "direccion", "notas", "valor", "id_texto", "marca", "email", "nota_url", "codigo", "tipo", "nombre", "pagos", "venc", "credito", "usuario", "turno", "inicio", "fin", "por_pago", "pin", "rol", "estado"];
 
 /* ================= SETUP ================= */
 function setup() {
@@ -56,7 +59,8 @@ function setup() {
       pagos: "Efectivo $, Zelle, Pago Móvil, Transferencia",
       legal: "", rif: "", correo: "", instagram: "", tiktok: "", lema: "", ciudad: "", color: "#0a86b8", logo_url: "",
       mod_tienda: "SI", mod_mayorista: "SI", mod_credito: "SI", mod_sabores: "SI",
-      sitio: "", min_mayor: "5", nota_siguiente: String(NOTA_INICIAL)
+      sitio: "", min_mayor: "5", nota_siguiente: String(NOTA_INICIAL),
+      pais: "VE", mod_turnos: "NO"
     };
     Object.keys(cfg).forEach(function (k) { agregar_("Config", {clave: k, valor: cfg[k]}); });
   }
@@ -87,18 +91,22 @@ function doPost(e) {
     const a = req.action;
     if (a === "catalog") return salida_(catalogo_(req.mayor === true));
     if (a === "order") { const res = conLock_(function () { return pedido_(req); }); cacheLimpiar_(); return salida_(res); }
-    verificarPin_(req.pin);
-    if (a === "order_del" || a === "product_del" || a === "credit_pay_del" || a === "cust_del") verificarPin_(req.clave);
+    const yo = verificarPin_(req.pin); req._yo = yo;
+    if (a === "order_del" || a === "product_del" || a === "credit_pay_del" || a === "cust_del") { if (!pinOk_(req.clave)) throw new Error("Clave incorrecta"); }
+    if (yo.rol !== "dueno" && CAJERO.indexOf(a) < 0) throw new Error("Tu usuario no tiene permiso para esto. Pedíselo al dueño.");
     if (a === "pulse") return salida_(Object.assign({ok: true}, ultimoPedido_()));
     const fn = ADMIN[a];
     if (!fn) throw new Error("Acción desconocida");
-    if (a === "load") return salida_(estado_());
+    if (a === "load") return salida_(estado_(yo));
     const out = conLock_(function () { return fn(req); }); cacheLimpiar_();
     return salida_(out);
   } catch (err) {
     return salida_({ok: false, error: String(err.message || err)});
   }
 }
+
+// Acciones que puede hacer un cajero (el resto queda solo para el dueño)
+const CAJERO = ["load", "pulse", "sale", "shift_open", "shift_close", "shift_expense"];
 
 const ADMIN = {
   load: estado_,
@@ -288,6 +296,8 @@ const ADMIN = {
       entregas: (c.entregas || []).join(", "), pagos: (c.pagos || []).join(", "),
       min_mayor: String(Math.max(1, Math.floor(Number(c.min_mayor)) || 5))
     };
+    if (c.pais !== undefined) nuevo.pais = c.pais === "AR" ? "AR" : "VE";
+    if (c.mod_turnos !== undefined) nuevo.mod_turnos = c.mod_turnos === "SI" ? "SI" : "NO";
     ["legal", "rif", "correo", "instagram", "tiktok", "lema", "ciudad", "color", "logo_url"].forEach(function (k) { if (c[k] !== undefined) nuevo[k] = txt_(c[k], 300); });
     ["mod_tienda", "mod_mayorista", "mod_credito", "mod_sabores"].forEach(function (k) { if (c[k] !== undefined) nuevo[k] = c[k] === "NO" ? "NO" : "SI"; });
     if (c.codigos) {
@@ -309,8 +319,114 @@ const ADMIN = {
     const ex = leer_("Cierres").filter(function (x) { return x.fecha === c.fecha; })[0];
     if (ex) { fila._fila = ex._fila; escribir_("Cierres", fila); } else agregar_("Cierres", fila);
     return estado_();
+  },
+
+  /* ---------- Usuarios (solo dueño) ---------- */
+  user_save: function (r) {
+    const u = r.usuario || {}, nombre = txt_(u.nombre, 40), pinN = String(u.pin || "").trim();
+    if (!nombre) throw new Error("Escribí el nombre");
+    const todos = leer_("Usuarios");
+    if (pinN) {
+      if (!/^\d{4,8}$/.test(pinN)) throw new Error("El PIN debe tener de 4 a 8 números");
+      if (pinOk_(pinN) || todos.some(function (x) { return String(x.pin) === pinN && Number(x.id) !== Number(u.id); })) throw new Error("Ese PIN ya lo usa otra persona");
+    }
+    if (u.id) {
+      const ex = todos.filter(function (x) { return Number(x.id) === Number(u.id); })[0];
+      if (!ex) throw new Error("Usuario no encontrado");
+      ex.nombre = nombre; if (pinN) ex.pin = pinN; ex.activo = u.activo === "NO" ? "NO" : "SI";
+      escribir_("Usuarios", ex);
+    } else {
+      if (!pinN) throw new Error("Poné un PIN para el usuario");
+      agregar_("Usuarios", {id: todos.reduce(function (m, x) { return Math.max(m, Number(x.id) || 0); }, 0) + 1, nombre: nombre, pin: pinN, rol: "cajero", activo: "SI"});
+    }
+    return estado_(r._yo);
+  },
+  user_del: function (r) {
+    const u = leer_("Usuarios").filter(function (x) { return Number(x.id) === Number(r.id); })[0];
+    if (u) hoja_("Usuarios").deleteRow(u._fila);
+    return estado_(r._yo);
+  },
+
+  /* ---------- Venta de mostrador ---------- */
+  sale: function (r) { return Object.assign(venta_(r), estado_(r._yo)); },
+
+  /* ---------- Turnos de caja ---------- */
+  shift_open: function (r) {
+    const yo = r._yo, ab = turnoAbierto_();
+    if (ab) {
+      if (String(ab.usuario) === String(yo.id)) return estado_(yo);
+      throw new Error("Hay un turno abierto de " + ab.nombre + ". Primero tiene que cerrarlo.");
+    }
+    const id = "T-" + (leer_("Turnos").reduce(function (m, x) { const k = /^T-(\d+)$/.exec(String(x.id)); return k ? Math.max(m, Number(k[1])) : m; }, 0) + 1);
+    agregar_("Turnos", {id: id, usuario: String(yo.id), nombre: yo.nombre, inicio: new Date().toISOString(), fin: "", fondo: Math.max(0, Number(r.fondo) || 0), ventas: 0, cobros_efectivo: 0, gastos_efectivo: 0, efectivo_esperado: 0, efectivo_contado: 0, diferencia: 0, por_pago: "{}", cantidad: 0, notas: "", estado: "Abierto"});
+    return estado_(yo);
+  },
+  shift_expense: function (r) {
+    const yo = r._yo, t = turnoAbierto_();
+    if (!t) throw new Error("No hay un turno abierto");
+    if (yo.rol !== "dueno" && String(t.usuario) !== String(yo.id)) throw new Error("El turno abierto es de " + t.nombre);
+    const g = r.gasto || {}, monto = Math.round(Number(g.monto) * 100) / 100;
+    if (!(monto > 0)) throw new Error("Escribí el monto");
+    agregar_("Gastos", {id: Date.now(), fecha: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd"), categoria: txt_(g.categoria, 40) || "Otros", descripcion: txt_(g.descripcion, 160) || "Salida de caja", monto: monto, pago: "Efectivo", usuario: yo.nombre, turno: t.id});
+    return estado_(yo);
+  },
+  shift_close: function (r) {
+    const yo = r._yo, t = leer_("Turnos").filter(function (x) { return x.id === r.id && x.estado === "Abierto"; })[0];
+    if (!t) throw new Error("Ese turno ya está cerrado");
+    if (yo.rol !== "dueno" && String(t.usuario) !== String(yo.id)) throw new Error("Solo " + t.nombre + " o el dueño pueden cerrar este turno");
+    const contado = Number(r.contado);
+    if (!(contado >= 0)) throw new Error("Escribí el efectivo contado");
+    const c = calcTurno_(t);
+    Object.assign(t, {fin: new Date().toISOString(), ventas: c.ventas, cobros_efectivo: c.cash, gastos_efectivo: c.gef, efectivo_esperado: c.esperado, efectivo_contado: contado, diferencia: Math.round((contado - c.esperado) * 100) / 100, por_pago: JSON.stringify(c.porPago), cantidad: c.cantidad, notas: txt_(r.notas, 160), estado: "Cerrado"});
+    escribir_("Turnos", t);
+    return estado_(yo);
   }
 };
+
+function turnoAbierto_() { return leer_("Turnos").filter(function (x) { return x.estado === "Abierto"; })[0] || null; }
+function calcTurno_(t) {
+  const ventas = leer_("Pedidos").filter(function (o) { return o.turno === t.id && (o.estado === "Pagado" || o.estado === "Entregado"); });
+  const porPago = {};
+  ventas.forEach(function (o) { porPago[o.pago] = Math.round(((porPago[o.pago] || 0) + Number(o.total)) * 100) / 100; });
+  const cash = ventas.filter(function (o) { return /efectivo/i.test(o.pago); }).reduce(function (a, o) { return a + Number(o.total); }, 0);
+  const gef = leer_("Gastos").filter(function (g) { return g.turno === t.id; }).reduce(function (a, g) { return a + Number(g.monto); }, 0);
+  const tot = ventas.reduce(function (a, o) { return a + Number(o.total); }, 0);
+  const r2 = function (n) { return Math.round(n * 100) / 100; };
+  return {ventas: r2(tot), cash: r2(cash), gef: r2(gef), esperado: r2(Number(t.fondo) + cash - gef), porPago: porPago, cantidad: ventas.length};
+}
+function turnoObj_(t) {
+  let pp = {}; try { pp = JSON.parse(t.por_pago || "{}"); } catch (e) {}
+  return {id: t.id, usuario: String(t.usuario), nombre: t.nombre, inicio: t.inicio, fin: t.fin, fondo: Number(t.fondo) || 0, ventas: Number(t.ventas) || 0, cobros_efectivo: Number(t.cobros_efectivo) || 0, gastos_efectivo: Number(t.gastos_efectivo) || 0, efectivo_esperado: Number(t.efectivo_esperado) || 0, efectivo_contado: Number(t.efectivo_contado) || 0, diferencia: Number(t.diferencia) || 0, por_pago: pp, cantidad: Number(t.cantidad) || 0, notas: t.notas || "", estado: t.estado};
+}
+
+// Venta rápida de mostrador: queda cobrada al instante y asociada al turno abierto.
+function venta_(r) {
+  const yo = r._yo, t = turnoAbierto_(), cfg = config_();
+  if (cfg.mod_turnos === "SI") {
+    if (!t) throw new Error("Primero abrí tu turno de caja");
+    if (yo.rol !== "dueno" && String(t.usuario) !== String(yo.id)) throw new Error("El turno abierto es de " + t.nombre + ". Tiene que cerrarlo antes de que vendas vos.");
+  }
+  const pago = txt_(r.pago, 40);
+  if (!pago) throw new Error("Elegí la forma de pago");
+  const productos = leer_("Productos"), items = [];
+  (r.items || []).forEach(function (l) {
+    const p = productos.filter(function (x) { return Number(x.id) === Number(l.id); })[0];
+    const q = Math.floor(Number(l.q));
+    if (!p || !(q > 0) || q > 999) throw new Error("Producto inválido");
+    const up = Number(p.precio);
+    if (!(up > 0)) throw new Error("Falta el precio de " + p.nombre);
+    items.push({id: Number(p.id), n: p.nombre + (p.sabor ? " – " + p.sabor : ""), q: q, p: up, c: Number(p.costo) || 0, m: String(p.marca || ""), _p: p});
+  });
+  if (!items.length) throw new Error("No hay productos en la venta");
+  items.forEach(function (i) { i._p.stock = Number(i._p.stock) - i.q; escribir_("Productos", i._p); });
+  const limpios = items.map(function (i) { return {id: i.id, n: i.n, q: i.q, p: i.p, c: i.c, m: i.m}; });
+  const total = Math.round(limpios.reduce(function (a, i) { return a + i.p * i.q; }, 0) * 100) / 100;
+  const ganancia = Math.round(limpios.reduce(function (a, i) { return a + (i.p - i.c) * i.q; }, 0) * 100) / 100;
+  const id = "V-" + (leer_("Pedidos").reduce(function (m, x) { const k = /^V-(\d+)$/.exec(String(x.id)); return k ? Math.max(m, Number(k[1])) : m; }, 0) + 1);
+  const ahora = new Date().toISOString();
+  agregar_("Pedidos", {id: id, fecha: ahora, cliente: "Mostrador", telefono: "", entrega: "Mostrador", direccion: "", pago: pago, items: JSON.stringify(limpios), total: total, estado: "Pagado", fecha_pago: ahora, ganancia: ganancia, tipo: "Mostrador", email: "", nota: "", nota_url: "", codigo: "", usuario: yo.nombre, turno: t ? t.id : ""});
+  return {venta: {id: id, total: total, items: limpios, pago: pago, fecha: ahora}};
+}
 
 /* ================= LÓGICA ================= */
 function cliente_(codigo) {
@@ -373,6 +489,17 @@ function siguienteCodigo_(todos) {
   return "P-" + String(n).padStart(3, "0");
 }
 // Se ejecuta UNA vez después de actualizar el código: agrega la columna Código, numera los productos y crea la carpeta de fotos.
+// Para instalaciones existentes: agrega las hojas y columnas nuevas (usuarios, turnos, venta de mostrador).
+function actualizarKiosco() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  ["Pedidos", "Gastos", "Usuarios", "Turnos"].forEach(function (nombre) {
+    const sh = ss.getSheetByName(nombre) || ss.insertSheet(nombre), cols = HOJAS[nombre];
+    sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight("bold"); sh.setFrozenRows(1);
+    cols.forEach(function (c, i) { if (TEXTO.indexOf(c) > -1) sh.getRange(1, i + 1, sh.getMaxRows(), 1).setNumberFormat("@"); });
+  });
+  return "ok";
+}
+
 function actualizarHoja() {
   const sh = hoja_("Productos"), cols = HOJAS.Productos, ci = cols.indexOf("codigo");
   sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight("bold");
@@ -393,12 +520,26 @@ function actualizarHoja() {
   return "ok";
 }
 
-function estado_() {
+function estado_(yo) {
+  yo = yo || {id: "dueno", nombre: "Dueño", rol: "dueno"};
+  const ab = turnoAbierto_();
+  if (yo.rol !== "dueno") {
+    // El cajero solo ve los productos (sin costos), su turno abierto y sus ventas de ese turno.
+    const prods = leer_("Productos").map(producto_).map(function (p) { delete p.costo; return p; });
+    const mio = ab && String(ab.usuario) === String(yo.id) ? ab : null;
+    return {ok: true, yo: yo, config: config_(), products: prods, turno: ab ? turnoObj_(ab) : null,
+      orders: mio ? leer_("Pedidos").filter(function (o) { return o.turno === mio.id; }).map(pedidoObj_) : [],
+      expenses: mio ? leer_("Gastos").filter(function (g) { return g.turno === mio.id; }).map(gastoObj_) : [],
+      turnos: [], usuarios: [], clientes: [], codigos: [], cierres: []};
+  }
   return {
-    ok: true, config: config_(),
+    ok: true, yo: yo, config: config_(),
+    turno: ab ? turnoObj_(ab) : null,
+    turnos: hoja_("Turnos") ? leer_("Turnos").map(turnoObj_) : [],
+    usuarios: hoja_("Usuarios") ? leer_("Usuarios").map(function (u) { return {id: Number(u.id), nombre: u.nombre, rol: u.rol, activo: u.activo !== "NO"}; }) : [],
     products: leer_("Productos").map(producto_),
     orders: leer_("Pedidos").map(pedidoObj_),
-    expenses: leer_("Gastos").map(function (g) { return {id: Number(g.id), fecha: g.fecha, categoria: g.categoria, descripcion: g.descripcion, monto: Number(g.monto), pago: g.pago || "Efectivo"}; }),
+    expenses: leer_("Gastos").map(gastoObj_),
     clientes: hoja_("Agenda") ? leer_("Agenda").map(clienteObj_) : [],
     codigos: leer_("Clientes").map(function (c) { return {codigo: String(c.codigo), nombre: String(c.nombre)}; }),
     cierres: leer_("Cierres").map(function (c) { return {fecha: c.fecha, ventas: Number(c.ventas), gastos: Number(c.gastos), efectivo_esperado: Number(c.efectivo_esperado), efectivo_contado: Number(c.efectivo_contado), diferencia: Number(c.diferencia), notas: c.notas, fondo: Number(c.fondo) || 0, cobros_efectivo: Number(c.cobros_efectivo) || 0, gastos_efectivo: Number(c.gastos_efectivo) || 0}; })
@@ -409,7 +550,7 @@ function estado_() {
 function pedido_(r) {
   const productos = leer_("Productos");
   const may = r.mayor === true, minMay = Number(config_().min_mayor) || 5;
-  const pago = txt_(r.pago, 40), bs = PBS.indexOf(pago) > -1;
+  const pago = txt_(r.pago, 40), bs = config_().pais !== "AR" && PBS.indexOf(pago) > -1;
   if (may && !/efectivo/i.test(pago)) throw new Error("La compra mayorista es solo en efectivo");
   const items = [];
   (r.items || []).forEach(function (l) {
@@ -431,7 +572,7 @@ function pedido_(r) {
   const total = Math.round(limpios.reduce(function (a, i) { return a + i.p * i.q; }, 0) * 100) / 100;
   const ganancia = Math.round(limpios.reduce(function (a, i) { return a + (i.p - i.c) * i.q; }, 0) * 100) / 100;
   const id = "PED-" + (leer_("Pedidos").reduce(function (m, x) { const k = /^PED-(\d+)$/.exec(String(x.id)); return k ? Math.max(m, Number(k[1])) : m; }, 1000) + 1);
-  const tipo = may ? "Mayorista" : (bs ? "Detal · Bs (BCV)" : "Detal · Divisas");
+  const tipo = may ? "Mayorista" : (config_().pais === "AR" ? "Detal" : (bs ? "Detal · Bs (BCV)" : "Detal · Divisas"));
   const email = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(r.email || "").trim()) ? String(r.email).trim() : "";
   const fecha = new Date().toISOString();
   const nota = siguienteNota_();
@@ -457,6 +598,8 @@ function pedido_(r) {
   } catch (err) { /* el pedido ya quedó guardado */ }
   return {ok: true, id: id, items: limpios, total: total, tipo: tipo, fecha: fecha, nota: nota, nota_url: notaUrl, nota_enviada: enviada, config: config_()};
 }
+
+function gastoObj_(g) { return {id: Number(g.id), fecha: g.fecha, categoria: g.categoria, descripcion: g.descripcion, monto: Number(g.monto), pago: g.pago || "Efectivo", usuario: g.usuario || "", turno: g.turno || ""}; }
 
 function siguienteNota_() {
   const filas = leer_("Config"), ex = filas.filter(function (x) { return x.clave === "nota_siguiente"; })[0];
@@ -523,7 +666,8 @@ function config_() {
   const lista = function (s) { return String(s || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean); };
   return {negocio: c.negocio || "Tienda", intro: c.intro || "", titulo: c.titulo || "", tasa: Number(c.tasa) || 1, whatsapp: String(c.whatsapp || ""), entregas: lista(c.entregas), pagos: lista(c.pagos),
     rif: c.rif || "", correo: c.correo || "", instagram: c.instagram || "", sitio: c.sitio || "", legal: c.legal || "", tiktok: c.tiktok || "", lema: c.lema || "", ciudad: c.ciudad || "", color: c.color || "#0a86b8", logo_url: c.logo_url || "",
-    mod_tienda: c.mod_tienda || "SI", mod_mayorista: c.mod_mayorista || "SI", mod_credito: c.mod_credito || "SI", mod_sabores: c.mod_sabores || "SI", notas_publicas: c.notas_publicas || "SI", min_mayor: Math.max(1, Number(c.min_mayor) || 5)};
+    mod_tienda: c.mod_tienda || "SI", mod_mayorista: c.mod_mayorista || "SI", mod_credito: c.mod_credito || "SI", mod_sabores: c.mod_sabores || "SI", notas_publicas: c.notas_publicas || "SI", min_mayor: Math.max(1, Number(c.min_mayor) || 5),
+    pais: c.pais === "AR" ? "AR" : "VE", mod_turnos: c.mod_turnos === "SI" ? "SI" : "NO"};
 }
 
 /* ================= UTILIDADES ================= */
@@ -537,10 +681,12 @@ function verificarPin_(pin) {
   const cache = CacheService.getScriptCache();
   const fallos = Number(cache.get("fallos") || 0);
   if (fallos >= 10) throw new Error("Demasiados intentos. Esperá unos minutos.");
-  if (!pinOk_(pin)) {
-    cache.put("fallos", String(fallos + 1), 600);
-    throw new Error("PIN incorrecto");
-  }
+  if (pinOk_(pin)) return {id: "dueno", nombre: "Dueño", rol: "dueno"};
+  const p = String(pin || "");
+  const u = p.length >= 4 && hoja_("Usuarios") ? leer_("Usuarios").filter(function (x) { return String(x.pin) === p && x.activo !== "NO"; })[0] : null;
+  if (u) return {id: String(u.id), nombre: u.nombre, rol: u.rol === "dueno" ? "dueno" : "cajero"};
+  cache.put("fallos", String(fallos + 1), 600);
+  throw new Error("PIN incorrecto");
 }
 function conLock_(fn) {
   const lock = LockService.getScriptLock();

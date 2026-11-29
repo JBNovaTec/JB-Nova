@@ -49,3 +49,19 @@ Con la URL `/exec` (desde el navegador o una herramienta) se puede probar envian
 ## Notas
 - La clave maestra de JB NOVA no está en ningún archivo de esta carpeta.
 - Esta base se generó a partir del sistema entregado a Promediven. No contiene sus datos, logos ni credenciales.
+
+## Caja de mostrador (kioscos, almacenes) · usuarios y turnos
+Módulo opcional para negocios que venden en el mostrador con varios cajeros.
+- **Instalación nueva**: `setup` ya crea las hojas `Usuarios` y `Turnos`.
+- **Instalación existente**: pegar el `Code.gs` nuevo y ejecutar una vez `actualizarKiosco` (agrega las hojas y columnas nuevas sin borrar nada).
+- En **Ajustes → País y caja**: elegir 🇦🇷 Argentina (pesos, sin tasa BCV ni Bs) o 🇻🇪 Venezuela, y activar **Caja de mostrador**.
+- En **Ajustes → Usuarios de caja**: crear un usuario por cajero con su PIN (4 a 8 números). El dueño sigue entrando con la clave del panel.
+- Formas de pago para Argentina sugeridas: `Efectivo, Mercado Pago, Transferencia, Débito, Crédito`. Las que dicen "Efectivo" cuentan para el arqueo.
+- Para lector de código de barras: cargar el código de barras en el campo **Código** del producto. En Vender se escanea y se agrega solo; con la búsqueda vacía, Enter cobra.
+
+Cómo funciona:
+- El cajero entra con su PIN y ve solo **Vender**, **Mi turno** y **Precios** (no ve costos ni ganancias).
+- Abre su turno con el efectivo inicial, vende, registra salidas de caja (ej. pago a proveedor) y al final cierra contando el efectivo: el sistema muestra si sobra o falta.
+- Hay un solo turno abierto a la vez: el siguiente cajero no puede vender hasta que el anterior cierre.
+- El dueño ve todo: puede vender, cerrar cualquier turno y ver el historial de turnos con diferencias.
+- Demo: `demo-kiosco/` (Kiosco El Faro, datos inventados). PIN dueño 1234 · cajeros 1111, 2222, 3333.
